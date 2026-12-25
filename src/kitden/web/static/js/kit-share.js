@@ -31,6 +31,8 @@ export const NOT_MADE = "Could not make the Kit.";
 export const KIT_FILE = "kitden-kit.json";
 export const NAME_LABEL = "Name";
 export const INCLUDE_FILES = "Include files";
+// The same switch while the Kit holds shared files: it does not change those.
+export const INCLUDE_NEW = "Include files for new picks";
 export const FILES_IN = "Files included";
 export const FILE_NAME = "File name";
 export const fileCount = (n) => (n === 1 ? "1 file" : `${n} files`);
@@ -590,8 +592,11 @@ export function linkSession({ show, kit, name, post = postJson, copy = (text) =>
   };
 }
 
-// The fields the file holds for each item, under Technical details: repository, commit and folder,
-// or the registry name. The server's text read for showing only; the download is the text itself.
+// The fields the file holds for one item, under Technical details: repository, commit and folder,
+// or the registry name.
+export const fieldRow = (item) => ({ title: item.name || item.registry || "", path: item.repo || null, key: item.commit || null, summary: item.path || null });
+
+// These for each item of the file. The server's text read for showing only; the download is the text itself.
 export function kitFields(text) {
   let items = [];
   try {
@@ -601,7 +606,7 @@ export function kitFields(text) {
   } catch {
     return [];
   }
-  return (Array.isArray(items) ? items : []).map((item) => ({ title: item.name || item.registry || "", path: item.repo || null, key: item.commit || null, summary: item.path || null }));
+  return (Array.isArray(items) ? items : []).map(fieldRow);
 }
 
 // Whether Tab is down now: the focus that moves is moved by the person, not by the page.

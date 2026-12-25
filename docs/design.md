@@ -284,8 +284,8 @@ changes the nodes that are there and keeps the focus.
 
 The mark between the cells: an arrow for an item not picked, a check for a picked one, the amber
 warning for one left out, whatever the reason. While a pick that was left out is asked again, and
-after a failed read, the plain arrow stands there, never a check. When the items cannot be shared
-together there is no file: a pick with no reason of its own has the plain arrow too. A pick with no
+after a failed read, the plain arrow stands there, never a check. When the file is refused as a
+whole, a pick with no reason of its own has the plain arrow too. A pick with no
 left cell has the warning only. A row whose reason is **Source unknown** has a quiet
 **Choose a public copy…** beside its words, when a choice can help. Where the rows are narrower than
 640 px the button stands under the left cell; a row with words under both cells keeps a second line
@@ -295,8 +295,8 @@ One request goes 300 ms after the last change, and none while the setup is read.
 **Download** and **Share link** are dimmed, not disabled, so they keep the focus. The foot stays at
 the window's end: **Select all**, the count line ("5 of 6 included · 2 as files"), **Include
 files**, **Share link** and **Download**; where it is narrower than 640 px it has two rows. The
-count line is empty while there is no answer for the Kit as it is, and when the items cannot be
-shared together. What needs an answer (Try again, Clear Kit, Download from GitHub) stands over it.
+count line is empty while there is no answer for the Kit as it is, and when the file is refused as a
+whole. What needs an answer (Try again, Clear Kit, Download from GitHub) stands over it.
 The demo has no **Share link**.
 
 A change that would drop the picks asks "Clear this Kit and switch?" in the page's place; a Kit

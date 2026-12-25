@@ -3109,15 +3109,15 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>K206. Items that cannot be shared together have no check</summary>
+<summary>K206. A file refused as a whole has no check</summary>
 
 **Why:** a check would say that they are in a file<br>
-**Test:** `test_kits_page.py::test_items_that_cannot_be_shared_together_have_no_check`<br>
+**Test:** `test_kits_page.py::test_a_file_refused_as_a_whole_has_no_check`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K23. Add lint, with an answer that refuses the items together and names the private skill | "These items cannot be shared together."; the plain arrow on review and lint, the amber mark on the private skill; no count |
+| 1 | Setup as K23. Add lint, with the answer for kept items that are too large by themselves: no item has a reason | "Too large for one Kit"; the plain arrow on review, lint and the private skill; no count |
 
 </details>
 <details>

@@ -641,6 +641,18 @@ test('the places of the items are said again when a shared pick goes back', asyn
   assert.equal(it.moved, 1);
 });
 
+test('the places are not said with no base', async () => {
+  const it = keeping();
+  it.session.addMany([A, B]);
+  it.session.remove(A.id);
+  it.session.setFiles(true);
+  it.session.setFiles(false);
+  it.session.ask();
+  await it.answer(docAnswer('B alone', { excluded: [left(B)] }));
+  it.session.clear();
+  assert.equal(it.moved, 0);
+});
+
 test('the same when nothing at all can be shared (422)', async () => {
   const { session, asks, views, answer } = await sharedPair();
   session.ask();

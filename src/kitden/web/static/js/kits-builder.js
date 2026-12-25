@@ -4,6 +4,8 @@
 // the Kit's file after each change (kit-build.js quietAsk): a picked row then says what goes in, and
 // Download saves the file, Share link puts it in a gist. A picked row's words open its Details
 // (kits-details.js); one left out because its source is unknown has Choose a public copy… too.
+// An item kept as it was shared stands on the row of its name, or under Kept from this Kit
+// (kit-build.js placeKept); a press on it takes out that item only.
 //
 // The page (kits-page.js) owns the Kit and gives it here:
 // `kit`: { client, session (kit-share.js shareSession), quiet (quietAsk), groups (kit-build.js
@@ -11,18 +13,19 @@
 //   (back to the shelf), clear() (drop the Kit), view (the session's last view; null once a change
 //   made it old), last (the last answer; it stays on screen, its buttons off, while a new one is
 //   out), linker (kit-share.js linkSession, for the file on screen), outcome (its linkPart), shown
-//   (the Details open, or null), marks (each pick's mark, by its id: kit-build.js rowMark), drawn,
+//   (the Details open, or null), marks (each item's mark, by its id: kit-build.js rowMark), differs
+//   (how this computer's copy differs from a kept item, by its id: kit-build.js differsWords), drawn,
 //   built }.
 // `drawn` and `built` are this file's own: the groups on screen, and the nodes, made once and put
 // back at each draw. The rows are made again only for other rows, so a pick, an answer or a redraw
 // loses no focus and stops no arrow on its way.
 import { $, button, el, icon, reportError, withFocusKey } from "./dom.js";
 import {
-  CHOOSE_COPY, clearFoot, DOWNLOAD, FROM_GITHUB, githubNotice, INCLUDE_FILES, LINK_FACT, linkSharing, NAME_LABEL, nameWords, NO_ITEMS,
+  CHOOSE_COPY, clearFoot, DOWNLOAD, FROM_GITHUB, githubNotice, INCLUDE_FILES, INCLUDE_NEW, LINK_FACT, linkSharing, NAME_LABEL, nameWords, NO_ITEMS,
   NO_NAME, saveKit, SHARE_LINK, usableName,
 } from "./kit-share.js";
 import { KIT_WORDS, rowButton } from "./kit-draft.js";
-import { buildLine, bulkPress, fullWords, keepCopies, noFile, offersCopy, rowMark, rowPicks, rowView } from "./kit-build.js";
+import { buildLine, bulkPress, bulkRows, current, fullWords, isKept, keepCopies, keptView, noFile, offersCopy, placeKept, rowMark, rowPicks, rowView } from "./kit-build.js";
 import { stackCue, stackMark } from "./kit-stack.js";
 import { chooseCopy, closeRow, openRow, updateRow } from "./kits-details.js";
 import { switchNode } from "./details.js";
@@ -136,9 +139,23 @@ function withPicks(found, before, picked) {
   return out;
 }
 
-// The id a row's Kit cell stands for: the picked copy, or the row's own.
-function heldId(row, picked) {
-  const picks = rowPicks(row, picked);
+// What `view` says of `item`, with the Kit as it is now: keptView for a kept item that is in, else
+// rowView.
+function viewOf(kit, item, view = kit.view) {
+  const { items, kept, blocked } = kit.session;
+  if (!isKept(item) || !items.includes(item)) return rowView(item, items, view);
+  return keptView({ ...kept.get(item), blocked: blocked.get(item) }, kit.differs.get(item));
+}
+
+// The mark of `item`. A kept item has words with no answer; its check waits for one, as a pick's.
+function markOf(kit, item) {
+  const { state } = viewOf(kit, item);
+  return rowMark(state === "kept" && !current(kit.view) ? "in" : state, noFile(kit.view), kit.marks?.get(item));
+}
+
+// The id a row's Kit cell stands for: the picked copy or the kept item, or the row's own.
+function heldId(row, items) {
+  const picks = rowPicks(row, items);
   return picks.length && !picks.includes(row.id) ? picks[0] : row.id;
 }
 
@@ -149,15 +166,17 @@ function heldId(row, picked) {
 // opens Details (`more`). It is never :disabled or hidden while its item is in: Details give the
 // focus back to it. Its spoken name starts with the item's: many rows have the same words. A `held`
 // row keeps its own why there, beside the server's words. Once the pick of a `held` or `gone` row is
-// out nothing can go in: it has no cell in the Kit. `pick`: Choose a public copy…, beside the words
+// out nothing can go in: it has no cell in the Kit. A row of a kept item has no left cell, as it is not
+// this computer's, and `heading`, its group's, is read with it. `pick`: Choose a public copy…, beside the words
 // or where a narrow window keeps its place (style.css); the focus on it goes to the row's cell
 // before it goes.
-function mirrorRow({ key, id, kind, name, why, gone, held }, on, { press, more, pick }) {
+function mirrorRow({ key, id, kind, name, why, gone, held }, on, { press, more, pick, heading }) {
   const item = { name };
   const note = why ? el("p", "note mirror-note", why) : null;
-  const source = gone ? el("span") : cell(item, KIND_ICONS[kind]);
+  const alone = gone || isKept(id);
+  const source = alone ? el("span") : cell(item, KIND_ICONS[kind]);
   if (!id && !held) return { nodes: [source, el("span"), el("span"), ...(note ? [note] : [])], set: null };
-  const link = gone ? null : arrow(true);
+  const link = alone ? null : arrow(true);
   const warning = el("span", "kit-sign warn");
   warning.append(icon("triangle-alert", 16));
   const none = el("span");
@@ -169,6 +188,7 @@ function mirrorRow({ key, id, kind, name, why, gone, held }, on, { press, more, 
   };
   const target = cell(item, KIND_ICONS[kind], "button");
   target.type = "button";
+  target.classList.toggle("kit-kept", isKept(id));
   target.dataset.focus = `kits:row:${key}`;
   target.setAttribute("aria-label", `Add ${name} to Kit`);
   target.append(icon("plus", 15, "mirror-plus"));
@@ -193,7 +213,8 @@ function mirrorRow({ key, id, kind, name, why, gone, held }, on, { press, more, 
     words.focus({ preventScroll: true }); // Safari does not on a press: the way back is to here
     more();
   });
-  target.setAttribute("aria-describedby", held ? `${named(note)} ${named(text)}` : named(text));
+  const before = isKept(id) ? heading : held && note;
+  target.setAttribute("aria-describedby", before ? `${named(before)} ${named(text)}` : named(text));
   const choose = button(CHOOSE_COPY, () => {
     choose.focus({ preventScroll: true }); // as the words
     pick();
@@ -267,8 +288,9 @@ function footNodes(kit, all) {
     askAgain(kit);
   }, null, INCLUDE_FILES);
   files.dataset.focus = "kits:files";
+  const filesWords = el("span", null, INCLUDE_FILES);
   const filesLabel = el("label", "kit-files-switch");
-  filesLabel.append(files, INCLUDE_FILES);
+  filesLabel.append(files, filesWords);
   const ready = () => session.kit !== null && !quiet.waiting;
   const canShare = () => ready() && session.nameOk;
   // A button that acts on the file. A mouse press takes only the file and the name that were there when
@@ -312,12 +334,12 @@ function footNodes(kit, all) {
   };
 
   const update = () => {
-    const picked = session.picked;
-    const shown = picked.length ? kit.last : null;
+    const { items } = session;
+    const shown = items.length ? kit.last : null;
     const failed = Boolean(shown) && shown.state === "failed";
     // The project or client may be gone (404, 409): asking again cannot help.
     const lost = failed && Boolean(shown.lost || shown.again === false);
-    const copies = ((shown && shown.excluded) || []).filter((left) => left.download && picked.includes(left.item)).length;
+    const copies = ((shown && shown.excluded) || []).filter((left) => left.download && items.includes(left.item)).length;
     const had = document.activeElement;
     write(words, (shown && shown.message) || "");
     words.classList.toggle("error", failed);
@@ -332,18 +354,21 @@ function footNodes(kit, all) {
     turnOff(download, !ready());
     share();
     files.setAttribute("aria-checked", String(session.files));
-    write(line, kit.said || (kit.view?.scanFailed ? SCAN_FAILED : buildLine(kit.view, picked)));
+    const label = session.sharesFiles ? INCLUDE_NEW : INCLUDE_FILES;
+    files.setAttribute("aria-label", label);
+    write(filesWords, label);
+    write(line, kit.said || (kit.view?.scanFailed ? SCAN_FAILED : buildLine(kit.view, items)));
     // A button that did its work and went leaves the focus in the foot.
     if (node.contains(had) && had.closest("[hidden]")) (lost ? clear : download).focus({ preventScroll: true });
   };
   return { node, update, share };
 }
 
-// The grid and the foot for the Kit's groups, and `update()`: what changed in the picks or in the
+// The grid and the foot for the Kit's groups, and `update()`: what changed in the items or in the
 // answer, shown.
 function bodyNodes(kit) {
   const { client, drawn: groups, session } = kit;
-  let shown = new Set(session.picked);
+  let shown = new Set(session.items);
   const stack = stackMark(shown.size);
 
   // A press that adds nothing: the foot says why. The same words again change nothing on the page, so
@@ -355,13 +380,15 @@ function bodyNodes(kit) {
   };
   const one = (row) => {
     const { id, kind, name } = row;
-    const picks = rowPicks(row, session.picked);
-    if (picks.length) for (const pick of picks) session.remove(pick);
-    else if (!session.addMany([{ id, kind, name }])) return refuse(fullWords(session.picked) || "");
+    const picks = rowPicks(row, session.items);
+    const kept = picks.find(isKept);
+    if (kept) session.remove(kept);
+    else if (picks.length) for (const pick of picks) session.remove(pick);
+    else if (!session.addMany([{ id, kind, name }])) return refuse(fullWords(session.items) || "");
     return askAgain(kit);
   };
   const many = (rows) => {
-    const { add, remove, room } = bulkPress(rows, session.picked);
+    const { add, remove, room } = bulkPress(rows, session.items);
     if (room) return refuse(room);
     if (add.length) session.addMany(add);
     for (const id of remove) session.remove(id);
@@ -371,13 +398,16 @@ function bodyNodes(kit) {
     if (session.take(id, result)) askAgain(kit);
   };
   const more = (row) => {
-    const id = heldId(row, session.picked);
-    if (session.picked.includes(id)) openRow(kit, { id, kind: row.kind, name: row.name, plugin: row.plugin, market: row.market }, choose);
+    const id = heldId(row, session.items);
+    if (!session.items.includes(id)) return;
+    // A kept item has its own name: the row's may differ in case.
+    const { kind, name } = session.kept.get(id) || row;
+    openRow(kit, { id, kind, name, plugin: row.plugin, market: row.market }, { choose, look: (view) => viewOf(kit, id, view) });
   };
   // The row's own way to the catalog, for the copy its words are about now.
   const pick = (row) => {
-    const id = heldId(row, session.picked);
-    if (kit.quiet.waiting || !offersCopy(rowView(id, session.picked, kit.view))) return;
+    const id = heldId(row, session.items);
+    if (kit.quiet.waiting || !offersCopy(viewOf(kit, id))) return;
     // A read may give the row another copy while the catalog shows: the pick is then not its own.
     const stands = () => kit.drawn.some((group) => group.rows.some((one) => (one.id ? one.id === id : rowPicks(one, [id]).length > 0)));
     // The answer may be out as the catalog goes, and the button with it. A control on the page
@@ -389,7 +419,7 @@ function bodyNodes(kit) {
     };
     chooseCopy(kit, { id, kind: row.kind, name: row.name }, { choose, stands, closed });
   };
-  const canBulk = (rows) => rows.some((row) => row.bulk);
+  const canBulk = (rows) => bulkRows(rows, [...shown]).length > 0;
   const allIn = (rows) => {
     const { add, room } = bulkPress(rows, [...shown]);
     return !add.length && !room;
@@ -399,17 +429,19 @@ function bodyNodes(kit) {
   grid.append(...columnHeads(client, stack));
   // An item in two groups has a row in each.
   const drawnRows = [];
-  const inKit = (row, picked) => rowPicks(row, [...picked]).length > 0;
+  const inKit = (row, items) => rowPicks(row, [...items]).length > 0;
   // What says whether all of some rows are in: the group buttons and Select all.
   const names = [];
   for (const group of groups) {
     const head = el("div", "mirror-group");
-    head.append(el("h2", null, group.label));
-    if (canBulk(group.rows)) {
+    const heading = el("h2", null, group.label);
+    head.append(heading);
+    if (group.rows.some((row) => row.bulk)) {
       const press = rowButton(group.label, () => many(group.rows));
       press.dataset.focus = `kits:group:${group.id}`;
       names.push(() => {
         const on = allIn(group.rows);
+        press.hidden = !canBulk(group.rows);
         press.classList.toggle("on", on);
         press.setAttribute("aria-label", `${on ? "Remove" : "Add"} ${group.label} ${on ? "from" : "to"} Kit`);
       });
@@ -417,15 +449,16 @@ function bodyNodes(kit) {
     }
     grid.append(head);
     for (const row of group.rows) {
-      const made = mirrorRow(row, inKit(row, shown), { press: () => one(row), more: () => more(row), pick: () => pick(row) });
+      const made = mirrorRow(row, inKit(row, shown), { press: () => one(row), more: () => more(row), pick: () => pick(row), heading });
       grid.append(...made.nodes);
       if (made.set) drawnRows.push({ row, ...made });
     }
   }
 
   const every = groups.flatMap((group) => group.rows);
-  // Clear selection takes every pick out, also one no bulk press adds.
-  const clears = () => shown.size > 0 && allIn(every);
+  // Clear selection takes every pick out, also one no bulk press adds. Kept items stay.
+  const picks = () => [...shown].filter((id) => !isKept(id)).length;
+  const clears = () => picks() > 0 && allIn(every);
   const all = button("", () => {
     if (!clears()) return many(every);
     session.clear();
@@ -433,8 +466,9 @@ function bodyNodes(kit) {
   }, "btn ghost small");
   all.dataset.focus = "kits:all";
   names.push(() => {
-    write(all, clears() ? "Clear selection" : "Select all");
-    all.hidden = !canBulk(every) && !shown.size;
+    const clear = picks() < shown.size ? "Clear local picks" : "Clear selection";
+    write(all, clears() ? clear : "Select all");
+    all.hidden = !canBulk(every) && !picks();
   });
   const foot = footNodes(kit, all);
   // How much of the window's end the foot covers: a row reached by Tab stops above it (style.css).
@@ -443,19 +477,19 @@ function bodyNodes(kit) {
 
   const update = () => {
     const was = shown;
-    const picked = session.picked;
-    shown = new Set(picked);
+    const { items } = session;
+    shown = new Set(items);
     const buttons = [...grid.querySelectorAll("button:not(.kit-row-words, .kit-row-choose)")];
     const at = buttons.indexOf(document.activeElement);
     // Kept on the Kit: rows made again after a read still know what was left out.
-    kit.marks = new Map(picked.map((id) => [id, rowMark(rowView(id, picked, kit.view).state, noFile(kit.view), kit.marks?.get(id))]));
+    kit.marks = new Map(items.map((id) => [id, markOf(kit, id)]));
     for (const { row, set, sign, say } of drawnRows) {
-      const now = inKit(row, picked);
+      const now = inKit(row, items);
       if (inKit(row, was) !== now) set(now);
-      // The server's words are for the copy that is in the Kit.
-      const id = heldId(row, picked);
+      // The words are for the copy that is in the Kit.
+      const id = heldId(row, items);
       sign(kit.marks.get(id) || "out");
-      say(rowView(id, picked, kit.view));
+      say(viewOf(kit, id));
     }
     // The cell that had the focus went: on to the next one.
     if (at >= 0 && !grid.contains(buttons[at])) {
@@ -481,14 +515,15 @@ export function drawBuilder(main, kit, instead = null) {
     main.append(...instead);
   } else if (!kit.groups) main.append(emptyRows());
   else {
-    kit.drawn = withPicks(kit.groups, kit.drawn, kit.session.picked);
+    const { kept, picked } = kit.session;
+    kit.drawn = placeKept(withPicks(kit.groups, kit.drawn, picked), kept, picked);
     const rows = JSON.stringify(kit.drawn);
     if (rows !== built.rows) Object.assign(built, { rows, ...bodyNodes(kit) });
     main.append(...built.body);
   }
 }
 
-// The picks, the answer or a wait changed: show it on the nodes that are there.
+// The items, the answer or a wait changed: show it on the nodes that are there.
 export function updateBuilder(kit) {
   if (!kit.built) return;
   kit.built.head.update();

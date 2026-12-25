@@ -139,6 +139,17 @@ function dropKit() {
   screen = "shelf";
 }
 
+// Items of `kit` may have another place: draw the page again. A control that went with its row, or a
+// group's button with nothing left for it, gives its focus to the way back.
+function drawMoved(kit) {
+  afterPress(() => {
+    if (draft !== kit || state.view !== "kits") return;
+    const had = $("#main").contains(document.activeElement);
+    render();
+    if (had && document.activeElement === document.body) focusOn("kits:back");
+  });
+}
+
 // Start the Kit from the shelf's card `id`, or an empty one (null). With no rows of now (a read began
 // while the question showed) the shelf shows, and its cards wait for them.
 function startKit(id) {
@@ -149,12 +160,12 @@ function startKit(id) {
     afterClear();
     return;
   }
-  const kit = { project, client, groups: null, leave: leaveToShelf, clear: clearKit, view: null, last: null, shown: null, drawn: null, built: null };
-  const session = shareSession({ show: (view) => showView(kit, view) });
+  const kit = { project, client, groups: null, leave: leaveToShelf, clear: clearKit, view: null, last: null, shown: null, differs: new Map(), drawn: null, built: null };
+  const session = shareSession({ show: (view) => showView(kit, view), rows: () => drawMoved(kit) });
   const linker = linkSession({ show: (view) => showLink(kit, view), kit: () => session.kit, name: () => session.named });
   Object.assign(kit, { linker, outcome: linkPart(linker) });
   linker.reset();
-  const quiet = quietAsk({ ask: () => { if (session.picked.length) session.ask(); } });
+  const quiet = quietAsk({ ask: () => { if (session.items.length) session.ask(); } });
   session.hold({ project, client });
   session.resetFiles();
   session.seedName(nameSeed(card ? card.label : ""));
@@ -162,7 +173,7 @@ function startKit(id) {
   // A card that holds more than a Kit does has no items: the foot says at once how many fit.
   const said = card && !card.items.length ? roomWords(0) : "";
   draft = Object.assign(kit, { session, quiet, said });
-  if (session.picked.length) quiet.touch();
+  if (session.items.length) quiet.touch();
   showScreen("build");
   render();
   focusOn("kits:back");

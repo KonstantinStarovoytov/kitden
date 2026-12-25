@@ -28,8 +28,14 @@ function node(tag) {
     addEventListener(type, listener) { made.listeners[type] = listener; },
     contains: () => false,
     focus() {},
-    querySelector: () => null,
-    querySelectorAll: () => [],
+    matches: () => true,
+    getBoundingClientRect: () => ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }),
+    querySelector: (selector) => (selector === ':scope > summary' ? made.children.find((child) => child.tag === 'summary') : null),
+    querySelectorAll: (selector) => {
+      const under = (part) => (part.children || []).flatMap((child) => [child, ...under(child)]);
+      return selector === '.tech-row .mono' ? under(made).filter((part) => part.className === 'mono') : [];
+    },
+    get childNodes() { return made.children; },
     get firstElementChild() { return made.children[0]; },
     get lastElementChild() { return made.children.at(-1); },
   };
@@ -192,4 +198,201 @@ test("a group's button shows its tick once all its skills are in the Kit, and th
   assert.deepEqual(shows(), [true, 'Remove Other from Kit']);
   await press('kits:group:other');
   assert.deepEqual(shows(), [false, 'Add Other to Kit']);
+});
+
+// The build screen of a Kit of the skills lint and tidy, with the kept `rows` as its base. `kit` is
+// the page's own: what makes a base is not on the page yet, so the test sets it through the session.
+async function keptKit(t, rows, names = ['lint', 'tidy']) {
+  const list = (made) => ({ groups: [{ items: made }] });
+  const mapped = (id) => ({ kind: 'skill', id, name: id, by: { claude_code: 'on' }, items: { claude_code: [`s-${id}`] }, kit: { claude_code: { id: `s-${id}` } } });
+  const listed = (id) => ({ kind: 'skill', id, name: id, cells: { claude_code: { state: 'on' } } });
+  const assign = Object.assign;
+  const answers = { '/api/clients': [{ id: 'claude_code', status: 'ok' }], '/api/projects': [{ id: 'p1', path: '/work/p1' }], '/api/changes': [] };
+  const holds = (names) => assign(answers, { '/api/library-list': list(names.map(listed)), '/api/library-map': list(names.map(mapped)) });
+  const it = { kit: null, sent: [], main: null, answers };
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const path = url.split('?')[0];
+    if (options?.method === 'POST') it.sent.push([path, JSON.parse(options.body)]);
+    return { ok: path in answers, status: path in answers ? 200 : 404, json: async () => answers[path] };
+  });
+  t.mock.method(Object, 'assign', (to, ...from) => {
+    const made = assign(to, ...from);
+    if (made.session?.adopt) it.kit = made;
+    return made;
+  });
+  const all = (part) => [part, ...part.children.flatMap((child) => (child.children ? all(child) : []))];
+  const draw = () => {
+    it.main = node('main');
+    it.main.querySelectorAll = () => all(it.main).filter((part) => part.dataset.focus);
+    renderKits(it.main, { again: true });
+  };
+  motion.matches = true;
+  const real = document.querySelector;
+  document.querySelector = (selector) => (selector === '#main' ? it.main : null);
+  setRenderer(draw);
+  it.settle = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+  it.find = (key) => all(it.main).find((part) => part.dataset.focus === key);
+  it.shown = (key) => Boolean(it.find(key)) && !it.find(key).hidden;
+  it.press = async (key) => {
+    it.find(key).listeners.click({ detail: 0 });
+    await it.settle();
+  };
+  // The rows with a plus: key, whether it is in, its words.
+  it.rows = () => all(it.main).filter((part) => part.dataset.focus?.startsWith('kits:row:')).map((part) => {
+    const key = part.dataset.focus.slice('kits:row:'.length);
+    return [key, part.attributes['aria-pressed'] === 'true', it.find(`kits:more:${key}`).children[0].textContent];
+  });
+  it.text = () => all(it.main).map((part) => part.textContent).filter(Boolean);
+  // The skills on this computer, read again.
+  it.read = async (names) => {
+    holds(names);
+    await reload();
+    await it.settle();
+  };
+  Object.assign(state, { view: 'kits', project: 'p1' });
+  await it.read(names);
+  draw();
+  t.after(() => {
+    it.kit.clear();
+    motion.matches = false;
+    document.querySelector = real;
+    setRenderer(() => {});
+  });
+  // The page keeps one Kit: an empty one of the test before goes on the way back.
+  if (it.find('kits:back')) await it.press('kits:back');
+  await it.press('kits:new');
+  it.kit.session.adopt({ text: 'BASE', rows, name: 'Team Kit' });
+  await it.settle();
+  return it;
+}
+const packed = (row, name) => ({ row, kind: 'skill', name, files: [{ path: 'SKILL.md', size: 3, text: 'abc' }] });
+const KEPT = 'Kept as shared';
+
+test("a pressed row takes out the kept item; the next press adds this computer's copy", async (t) => {
+  const it = await keptKit(t, [packed(1, 'lint')]);
+  const { session } = it.kit;
+  const [item] = session.items;
+  assert.deepEqual(it.rows(), [['other:lint', true, KEPT], ['other:tidy', false, '']]);
+  await it.press('kits:row:other:lint');
+  assert.deepEqual([session.items, it.rows()], [[], [['other:lint', false, ''], ['other:tidy', false, '']]]);
+  await it.press('kits:row:other:lint');
+  assert.deepEqual(session.items, ['s-lint']);
+  // The shared one can be put back, and is told from this computer's.
+  assert.deepEqual(it.rows(), [['other:lint', true, ''], ['other:tidy', false, ''], ['kept:skill:lint', false, '']]);
+  assert.ok(it.text().includes('Kept from this Kit'));
+  await it.press('kits:row:kept:skill:lint');
+  assert.deepEqual(session.items, [item, 's-lint']);
+});
+
+// lint kept, and this computer's lint picked too.
+async function keptAndPicked(t) {
+  const it = await keptKit(t, [packed(1, 'lint')]);
+  const [item] = it.kit.session.items;
+  it.kit.session.addMany([{ id: 's-lint' }]);
+  await it.settle();
+  return { it, item, session: it.kit.session };
+}
+const BOTH = [['other:lint', true, ''], ['other:tidy', false, ''], ['kept:skill:lint', true, KEPT]];
+
+test('a kept item whose row holds a left-out pick, also through a hidden copy, stands apart, and each plus takes out its own', async (t) => {
+  const { it, item, session } = await keptAndPicked(t);
+  assert.deepEqual(it.rows(), BOTH);
+  // Another copy of lint loads now and hides the picked one.
+  it.answers['/api/library-map'].groups[0].items[0] = { ...it.answers['/api/library-map'].groups[0].items[0], items: { claude_code: ['s-new'] }, kit: { claude_code: { id: 's-new' } } };
+  await reload();
+  await it.settle();
+  assert.deepEqual(it.rows(), BOTH);
+  await it.press('kits:row:kept:skill:lint');
+  assert.deepEqual(session.items, ['s-lint']);
+  await it.press('kits:row:kept:skill:lint');
+  await it.press('kits:row:other:lint');
+  assert.deepEqual(session.items, [item]);
+});
+
+test('the pick taken out first: the kept item moves to the row, and its next plus takes it out', async (t) => {
+  const { it, item, session } = await keptAndPicked(t);
+  await it.press('kits:row:other:lint');
+  assert.deepEqual([session.items, it.rows()], [[item], [['other:lint', true, KEPT], ['other:tidy', false, '']]]);
+  await it.press('kits:row:other:lint');
+  assert.deepEqual(session.items, []);
+});
+
+test("the kept item taken out first: the pick stays, and the kept one's plus puts it back", async (t) => {
+  const { it, item, session } = await keptAndPicked(t);
+  await it.press('kits:row:kept:skill:lint');
+  assert.deepEqual([session.items, it.rows().at(-1)], [['s-lint'], ['kept:skill:lint', false, '']]);
+  // No left cell says which item it is: its own shows the name.
+  assert.deepEqual(['kept:skill:lint', 'other:lint'].map((row) => it.find(`kits:row:${row}`).classList.contains('kit-kept')), [true, false]);
+  await it.press('kits:row:kept:skill:lint');
+  assert.deepEqual([session.items, it.rows()], [[item, 's-lint'], BOTH]);
+});
+
+test('Clear local picks while there are kept items', async (t) => {
+  const it = await keptKit(t, [packed(1, 'lint'), packed(2, 'elsewhere')]);
+  const { session } = it.kit;
+  const kept = session.items;
+  assert.equal(it.find('kits:all').textContent, 'Select all');
+  await it.press('kits:all');
+  assert.deepEqual([session.items, it.find('kits:all').textContent], [[...kept, 's-tidy'], 'Clear local picks']);
+  await it.press('kits:all');
+  assert.deepEqual([session.items, it.find('kits:all').textContent], [kept, 'Select all']);
+  // With no kept item in, the usual words.
+  for (const item of kept) session.remove(item);
+  await it.press('kits:all');
+  assert.deepEqual([session.items, it.find('kits:all').textContent], [['s-lint', 's-tidy'], 'Clear selection']);
+});
+
+test('a group with kept items alone has no button, nor has the foot Select all', async (t) => {
+  const it = await keptKit(t, [packed(1, 'lint')], ['lint']);
+  assert.deepEqual([it.shown('kits:group:other'), it.shown('kits:all'), it.shown('kits:download')], [false, false, true]);
+  await it.press('kits:row:other:lint');
+  assert.deepEqual([it.shown('kits:group:other'), it.shown('kits:all')], [true, true]);
+});
+
+test('a Kit of kept items alone asks for its file through the page\'s wait', async (t) => {
+  const it = await keptKit(t, [packed(1, 'elsewhere')], ['lint']);
+  await it.read([]);
+  // Nothing on this computer: the grid and the foot are there all the same.
+  assert.deepEqual([it.rows(), it.shown('kits:download')], [[['kept:skill:elsewhere', true, KEPT]], true]);
+  it.answers['/api/kits/export'] = { kit: 'FILE', shared: [], packed: [], excluded: [], kept: [{ ...packed(1, 'elsewhere'), at: 1 }], package: true };
+  it.sent.length = 0;
+  it.kit.quiet.touch();
+  assert.deepEqual(it.sent, []);
+  await new Promise((resolve) => { setTimeout(resolve, 350); });
+  assert.deepEqual(it.sent.map(([path, body]) => [path, body.items, body.base, body.keep]), [['/api/kits/export', [], 'BASE', [1]]]);
+  assert.ok(it.text().includes('1 of 1 included · 1 as files'));
+});
+
+test('the switch is for new picks while the Kit holds shared files', async (t) => {
+  const it = await keptKit(t, [packed(1, 'lint')]);
+  const label = () => [it.find('kits:files').attributes['aria-label'], it.text().filter((words) => words.startsWith('Include files'))];
+  assert.deepEqual(label(), ['Include files for new picks', ['Include files for new picks']]);
+  await it.press('kits:row:other:lint');
+  assert.deepEqual(label(), ['Include files', ['Include files']]);
+});
+
+test("a kept item's Details show its own files or fields, also with no answer, and no public copy to choose", async (t) => {
+  const fields = { kind: 'skill', name: 'Tidy', repo: 'o/skills', commit: 'c1', path: 'skills/tidy' };
+  const it = await keptKit(t, [packed(1, 'lint'), { row: 2, kind: 'skill', name: 'Tidy', fields }]);
+  const [lint, tidy] = it.kit.session.items;
+  const [drawer, scrim, topbar] = ['aside', 'div', 'header'].map(node);
+  const page = document.querySelector;
+  document.querySelector = (selector) => ({ '#drawer': drawer, '#scrim': scrim, '#topbar': topbar })[selector] || page(selector);
+  const text = () => {
+    const all = (part) => [part, ...(part.children || []).flatMap(all)];
+    return all(drawer).filter((part) => !part.hidden).map((part) => part.textContent).filter(Boolean);
+  };
+  await it.press('kits:more:other:lint');
+  assert.equal(it.kit.shown.id, lint);
+  for (const words of [KEPT, 'SKILL.md · 3 B', 'abc']) assert.ok(text().includes(words), words);
+  await it.press('kits:more:other:tidy');
+  assert.deepEqual([it.kit.shown.id, it.kit.shown.name], [tidy, 'Tidy']);
+  // Another item out: they stay.
+  await it.press('kits:row:other:lint');
+  assert.equal(it.kit.shown?.id, tidy);
+  for (const words of ['o/skills', 'c1', 'skills/tidy', 'kitden-kit-team-kit.json']) assert.ok(text().includes(words), words);
+  assert.ok(!text().includes('Choose a public copy…'));
+  // Out of the Kit: they close.
+  await it.press('kits:row:other:tidy');
+  assert.equal(it.kit.shown, null);
 });

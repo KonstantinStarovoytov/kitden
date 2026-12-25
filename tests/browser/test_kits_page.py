@@ -14,6 +14,7 @@ from playwright.sync_api import expect
 
 from kitden.demo.sample import PUBLIC_SKILL
 from kitden.kits import KitSkill, parse_kit
+from kitden.views.kit_sources import FILES_TOO_LARGE
 from kitden.views.tasks import TASK_WORDS
 from tests.browser.conftest import new_tab, origin
 from tests.browser.test_kits import (
@@ -1340,19 +1341,18 @@ def test_a_press_beside_the_catalog_gives_the_focus_to_the_rows_cell(tab):
     let_go(tab, "**/api/rescan", scan)
 
 
-def test_items_that_cannot_be_shared_together_have_no_check(tab):
+def test_a_file_refused_as_a_whole_has_no_check(tab):
+    """What the server says when the items kept from a shared Kit are too large by themselves: it
+    looks at no pick."""
     build(tab, "review", PRIVATE_SKILL)
     expect_mark(tab, "review", "check")
-    words_of = "These items cannot be shared together."
-    left = {"item": copy_id(tab, PRIVATE_SKILL), "reason": "Source unknown"}
-    refused = {"detail": words_of, "excluded": [{**left, "pick": True, "unknown": True}]}
+    expect_mark(tab, PRIVATE_SKILL, "warning")
+    refused = {"detail": FILES_TOO_LARGE, "kept": [], "excluded": []}
     tab.route(f"**{EXPORT}", lambda route: route.fulfill(status=422, json=refused))
     add(tab, "lint").click()
-    expect(tab.locator("#main .kit-foot-asks")).to_contain_text(words_of)
-    # The two that the answer gives no reason for, and the one it leaves out.
-    for name in ("review", "lint"):
+    expect(tab.locator("#main .kit-foot-asks")).to_contain_text(FILES_TOO_LARGE)
+    for name in ("review", "lint", PRIVATE_SKILL):
         expect_mark(tab, name, "arrow")
-    expect_mark(tab, PRIVATE_SKILL, "warning")
     expect(room(tab)).to_have_text("")
 
 

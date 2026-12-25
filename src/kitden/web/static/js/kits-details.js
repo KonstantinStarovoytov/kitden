@@ -4,15 +4,15 @@
 // session: with no answer for the Kit as it is now a wait stands there, so a text on screen is
 // always the text of the file Download would save. After a failed scan none is on its way: they say
 // that it failed. Details of an item that left the Kit close. The row's own Choose a public copy…
-// opens the catalog with no Details (chooseCopy).
+// opens the catalog with no Details (chooseCopy). A kept item's show its own files or fields, as they
+// were shared, also while no answer is there.
 //
-// `kit.shown`: { id (the picked inventory id), kind, name, head, body, redraw(), away (the
+// `kit.shown`: { id (the item's: a picked inventory id, or a kept item), kind, name, head, body, redraw(), away (the
 // catalog is in the panel's place), panel (that catalog's panelState.current) }, or null. A catalog
 // opened from the row has only `id`, `away` and `panel`.
-import { CHOOSE_COPY, FILE_NAME, FILES_CAN, filesBlock, kitFields, kitFileName, NOT_MATCHED, pickCopy, progress, usableName } from "./kit-share.js";
+import { CHOOSE_COPY, fieldRow, FILE_NAME, FILES_CAN, filesBlock, kitFields, kitFileName, NOT_MATCHED, pickCopy, progress, usableName } from "./kit-share.js";
 import { $, button, el } from "./dom.js";
 import { technical } from "./details.js";
-import { rowView } from "./kit-build.js";
 import { SCAN_FAILED } from "./kits.js";
 import { closePanel, header, isPanelOpen, openPanel, panelState, whenGone } from "./panel.js";
 
@@ -38,9 +38,10 @@ function show(kit) {
   });
 }
 
-// Open the Details of the picked `item` ({ id, kind, name }, a plugin's also `plugin` and `market`:
-// kit-build.js Row). `choose(id, result)` puts a public copy in the Kit for it.
-export function openRow(kit, item, choose) {
+// Open the Details of `item` ({ id, kind, name }, a plugin's also `plugin` and `market`:
+// kit-build.js Row). `choose(id, result)` puts a public copy in the Kit for it; `look(view)` is what
+// `view` says of it (kits-builder.js viewOf).
+export function openRow(kit, item, { choose, look }) {
   const { session, quiet } = kit;
   const said = el("p", "muted kit-say");
   said.setAttribute("aria-live", "polite");
@@ -61,11 +62,13 @@ export function openRow(kit, item, choose) {
   let drawn = null;
   const redraw = () => {
     const view = quiet.waiting ? null : kit.view;
-    const now = rowView(item.id, session.picked, view);
+    const now = look(view);
+    const kept = session.kept.get(item.id);
     const failed = view && view.state === "failed" ? view.message : "";
     const scanFailed = kit.view?.scanFailed ? SCAN_FAILED : "";
-    const inFile = ["ready", "files"].includes(now.state);
-    const fields = now.state === "ready" ? itemFields(session.kit, item) : [];
+    const inFile = ["ready", "files", "kept"].includes(now.state);
+    let fields = now.state === "ready" ? itemFields(session.kit, item) : [];
+    if (kept?.fields) fields = [fieldRow(kept.fields)];
     const facts = now.unknown ? [NOT_MATCHED, ...(item.kind === "skill" && !session.files ? [FILES_CAN] : [])] : [];
     const file = kitFileName(usableName(session.name));
     const next = JSON.stringify([now, failed, scanFailed, fields, facts]);
@@ -84,7 +87,7 @@ export function openRow(kit, item, choose) {
       ...facts.map((fact) => el("p", "muted", fact)),
       ...(now.files.length ? [filesBlock(now.files)] : []),
       ...(now.pick ? [button(CHOOSE_COPY, pick, "btn small")] : []),
-      ...(inFile ? [technical([...fields, { title: FILE_NAME, key: file }])] : []),
+      ...(inFile || fields.length ? [technical([...fields, ...(inFile ? [{ title: FILE_NAME, key: file }] : [])])] : []),
     );
     part.hidden = !part.children.length;
     if (had) body.parentElement?.focus({ preventScroll: true });
@@ -109,10 +112,10 @@ export function chooseCopy(kit, item, { choose, stands, closed }) {
   });
 }
 
-// The picks or the answer changed.
+// The items or the answer changed.
 export function updateRow(kit) {
   if (!kit.shown) return;
-  if (!kit.session.picked.includes(kit.shown.id)) closeRow(kit);
+  if (!kit.session.items.includes(kit.shown.id)) closeRow(kit);
   else if (!kit.shown.away) kit.shown.redraw();
 }
 
