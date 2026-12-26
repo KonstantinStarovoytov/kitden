@@ -3322,7 +3322,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 |---|---|---|
 | 1 | Setup as K22. With Tab and Enter only: **Kits**, **New Kit**, review, the private skill | After each plus the focus is still on it |
 | 2 | Open the private skill's Details, press Escape | The focus is back on its words |
-| 3 | **Include files**, then **Download** | The file holds both |
+| 3 | On **Include files** hold Enter, then Space, then Enter; then **Download** | The switch turns once each time; the file holds both |
 
 </details>
 <details>

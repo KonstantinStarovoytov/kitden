@@ -105,9 +105,11 @@ export function writeButton(kit, label, key, className, can, run) {
 }
 
 // For a control that changes the Kit's items: asked once at its click, whether the items are the ones that
-// were there when the press on `node` began. A click with no start heard counts.
+// were there when the press on `node` began. A click with no start heard counts; a held key's repeats
+// are no clicks. It guards the Kit's items, not the rows: a rescan alone does not move the version.
 export function samePress(node, session) {
   const startedAt = atPressStart(node, () => session.version);
+  pressesOnce(node);
   return () => [undefined, session.version].includes(startedAt());
 }
 
@@ -298,7 +300,6 @@ function mirrorRow({ key, id, kind, name, why, gone, held, local }, on, { sessio
   target.setAttribute("aria-label", `Add ${name} to Kit`);
   target.append(icon("plus", 15, "mirror-plus"));
   const same = samePress(target, session);
-  pressesOnce(target); // the focus may come here from `choose` with the key still down
   target.addEventListener("click", () => { if (same()) press(); });
   const words = el("button", "kit-row-words");
   words.type = "button";

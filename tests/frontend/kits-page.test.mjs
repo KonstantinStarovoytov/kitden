@@ -26,7 +26,11 @@ function node(tag) {
     },
     style: { setProperty() {}, removeProperty() {} },
     listeners: {},
-    addEventListener(type, listener) { made.listeners[type] = listener; },
+    // Each listener of a type is called, in order.
+    addEventListener(type, listener) {
+      const before = made.listeners[type];
+      made.listeners[type] = before ? (event) => { before(event); return listener(event); } : listener;
+    },
     contains: () => false,
     focus() {},
     matches: () => true,
@@ -707,6 +711,64 @@ test('a press on Use local, held while the items change, changes nothing', async
       differs();
       await it.press(use);
       assert.deepEqual(['s-lint', 'kept:skill:lint'].map((id) => session.items.includes(id)), [true, false]);
+    });
+  }
+});
+
+// The key goes down on `key`, or repeats there: what holds it hears that too. As in a browser, Enter
+// that nothing stopped is a click, also on a control that is only aria-disabled.
+async function enterDown(it, key, repeat = false) {
+  const node = it.find(key);
+  let stopped = false;
+  const event = { key: 'Enter', repeat, preventDefault() { stopped = true; } };
+  for (const part of [node, it.part((one) => one.children.includes(node))]) part.listeners.keydown?.(event);
+  if (!stopped) await it.press(key);
+}
+
+test('Use local pressed while a run is out changes nothing, also with the key held until it ends', async (t) => {
+  const it = await lintShared(t);
+  const { session } = it.kit;
+  const use = 'kits:choose:kept:skill:lint';
+  await loadUnder(it, [lintRow]);
+  await fileThere(it);
+  const differs = () => {
+    it.kit.differs.add('kept:skill:lint');
+    updateBuilder(it.kit);
+    assert.equal(it.shown(use), true);
+  };
+  differs();
+  let answer = null;
+  it.answers['/api/kits/mine/open'] = new Promise((resolve) => { answer = resolve; });
+  it.kit.load();
+  await it.settle();
+  assert.deepEqual([it.kit.saver.busy, it.find(use).attributes['aria-disabled']], ['load', 'true']);
+  await enterDown(it, use);
+  await enterDown(it, use, true);
+  assert.deepEqual(session.items, ['kept:skill:lint']);
+  answer({ ...it.answers['/api/kits/link'], rows: [lintRow], text: 'FILE' });
+  await it.settle();
+  await it.settle();
+  assert.equal(it.kit.saver.busy, null);
+  differs();
+  await enterDown(it, use, true);
+  assert.deepEqual(session.items, ['kept:skill:lint']);
+  // The key let go and pressed again counts.
+  await enterDown(it, use);
+  assert.deepEqual(session.items, ['s-lint']);
+});
+
+test('a held Enter turns a row, a group, all rows and Include files once', async (t) => {
+  for (const key of ['kits:row:other:lint', 'kits:group:other', 'kits:all', 'kits:files']) {
+    await t.test(key, async (t) => {
+      const it = await keptKit(t, []);
+      const { session } = it.kit;
+      const on = () => (key === 'kits:files' ? session.files : session.items.length > 0);
+      await enterDown(it, key);
+      assert.equal(on(), true);
+      await enterDown(it, key, true);
+      assert.equal(on(), true);
+      await enterDown(it, key);
+      assert.equal(on(), false);
     });
   }
 });

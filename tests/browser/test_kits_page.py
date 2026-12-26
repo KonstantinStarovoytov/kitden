@@ -4160,7 +4160,12 @@ def test_keys_only_build_and_download(tab, tmp_path):
     expect(tab.locator("#drawer.open")).to_have_count(0)
     expect(row).to_be_focused()
     go("kits:files")
-    tab.keyboard.press("Enter")
+    switch = key(tab, "kits:files")
+    for name, on in (("Enter", "true"), ("Space", "false"), ("Enter", "true")):
+        tab.keyboard.down(name)
+        tab.keyboard.down(name)  # held: it turns once
+        tab.keyboard.up(name)
+        expect(switch).to_have_attribute("aria-checked", on)
     expect(room(tab)).to_have_text("2 of 2 included · 1 as files")
     go("kits:download")
     with tab.expect_download() as saving:
