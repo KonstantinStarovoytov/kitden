@@ -557,7 +557,54 @@ test('a group press and Select all over rows of before leave the shared item in'
   }
 });
 
-test('a press that takes out another copy of a pick that went back meanwhile never adds it', async (t) => {
+// The mouse goes down on `key`: no draw until the release.
+function mouseDown(it, key) {
+  heard.pointerdown({ button: 0 });
+  it.find(key).listeners.pointerdown?.({ button: 0 });
+}
+
+test('a press on a row that is in, held while the Kit is loaded, changes nothing', async (t) => {
+  for (const before of ['kept', 'picked']) {
+    await t.test(before, async (t) => {
+      const it = await lintShared(t);
+      const { session } = it.kit;
+      const load = async () => {
+        it.kit.load();
+        await it.settle();
+        await it.settle();
+      };
+      const got = { ...it.answers['/api/kits/link'], text: 'FILE' };
+      it.answers['/api/kits/mine/open'] = got;
+      const row = { ...got.rows[0], at: 1 };
+      it.answers['/api/kits/export'] = { kit: 'FILE', shared: [], packed: [], excluded: [], kept: [row], package: true };
+      if (before === 'kept') {
+        await load();
+        await fileThere(it);
+      }
+      const [was] = session.items;
+      assert.equal(was === 's-lint', before === 'picked');
+      let answer = null;
+      it.answers['/api/kits/mine/open'] = new Promise((resolve) => { answer = resolve; });
+      await load();
+      const key = 'kits:row:other:lint';
+      mouseDown(it, key);
+      answer(got);
+      await it.settle();
+      await it.settle();
+      const [item] = session.items;
+      assert.ok(session.kept.get(item).in && item !== was);
+      await it.press(key);
+      heard.pointerup({});
+      await it.settle();
+      assert.deepEqual([session.items, session.kept.get(item).in], [[item], true]);
+      // A press of now counts.
+      await it.press(key);
+      assert.deepEqual(session.items, []);
+    });
+  }
+});
+
+test('a press on another copy of a pick that went back meanwhile changes nothing', async (t) => {
   const it = await lintShared(t);
   const { session } = it.kit;
   await secondLint(it);
@@ -565,13 +612,14 @@ test('a press that takes out another copy of a pick that went back meanwhile nev
   await it.press('kits:group:other');
   assert.deepEqual(session.items, ['s-lint', 's-tidy', 's-lint-2']);
   it.left('May hold a secret');
-  heard.pointerdown({ button: 0 }); // no draw until the release
+  mouseDown(it, 'kits:row:other:lint-2');
   await session.ask();
-  assert.deepEqual(session.items.slice(1), ['s-tidy']);
+  const [item] = session.items;
+  assert.deepEqual([session.kept.get(item).in, session.items.slice(1)], [true, ['s-tidy']]);
   await it.press('kits:row:other:lint-2');
-  assert.deepEqual(session.items, ['s-tidy']);
   heard.pointerup({});
   await it.settle();
+  assert.deepEqual(session.items, [item, 's-tidy']);
 });
 
 const GONE = 'Not in this project and client';

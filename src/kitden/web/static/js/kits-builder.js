@@ -312,7 +312,12 @@ function mirrorRow({ key, id, kind, name, why, gone, held }, on, { press, more, 
   target.dataset.focus = `kits:row:${key}`;
   target.setAttribute("aria-label", `Add ${name} to Kit`);
   target.append(icon("plus", 15, "mirror-plus"));
-  target.addEventListener("click", press);
+  // A press counts only when the row was as it is now when the press began.
+  const startedAs = atPressStart(target, () => target.getAttribute("aria-pressed"));
+  target.addEventListener("click", () => {
+    const began = startedAs();
+    if (began === undefined || began === target.getAttribute("aria-pressed")) press();
+  });
   const words = el("button", "kit-row-words");
   words.type = "button";
   words.dataset.focus = `kits:more:${key}`;

@@ -258,13 +258,7 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
       moved.set(id, keptItem(base.n, row));
       kept.set(keptItem(base.n, row), { ...data, ...(why ? { why } : {}), in: true });
     }
-    // For a press on its old row it is the kept one now: the press never adds it again.
-    for (const item of [...moved.values()]) {
-      for (const id of samePicks(kept.get(item))) {
-        unpick(id);
-        moved.set(id, item);
-      }
-    }
+    for (const item of moved.values()) samePicks(kept.get(item)).forEach(unpick);
     if (back.length) rows(moved);
   };
   // The shared picks that a current answer leaves out, or has in the other form than they went in.
