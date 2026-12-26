@@ -11,6 +11,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 - **Update or delete a Kit you shared:** **Update** changes the same gist, so its link stays.
   **Delete…** removes the gist (#418).
+- **Send your newer copy of a shared skill:** the items of a shared Kit stand in one group,
+  **Shared copy**, and **Use local** takes the copy on this computer for the next **Update**.
 
 ### 2.1.1
 

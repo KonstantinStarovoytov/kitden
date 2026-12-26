@@ -422,6 +422,20 @@ test("a kept item's row says how this computer's copy differs, and why it may no
   assert.deepEqual(words(), ['Local copy differs', 'May hold a secret', 'Uses files outside its folder', '', '']);
 });
 
+test('Use local puts this computer\'s copy in, and the plus on the shared row is the way back', async (t) => {
+  const it = await keptKit(t, [packed(1, 'lint'), packed(2, 'tidy')]);
+  const { session } = it.kit;
+  const use = 'kits:choose:kept:skill:lint';
+  assert.equal(it.shown(use), false);
+  it.kit.differs.add('kept:skill:lint');
+  updateBuilder(it.kit);
+  assert.deepEqual([it.find(use).textContent, it.find(use).attributes['aria-label'], it.shown('kits:choose:kept:skill:tidy')], ['Use local', 'Use local for lint', false]);
+  await it.press(use);
+  assert.deepEqual([session.items, it.shown(use), it.rows()[0]], [['kept:skill:tidy', 's-lint'], false, ['kept:skill:lint', false, '']]);
+  await it.press('kits:row:kept:skill:lint');
+  assert.deepEqual([session.items, it.shown(use)], [['kept:skill:lint', 'kept:skill:tidy'], true]);
+});
+
 test('new marks replace the old ones when the Kit is read again', async (t) => {
   const it = await keptKit(t, [packed(1, 'lint')]);
   it.kit.differs.add('kept:skill:lint');
@@ -660,6 +674,39 @@ test('a press on Include files, held while the Kit is loaded, leaves the switch 
       assert.equal(session.files, false);
       await it.press(key);
       assert.equal(session.files, true);
+    });
+  }
+});
+
+test('a press on Use local, held while the items change, changes nothing', async (t) => {
+  const use = 'kits:choose:kept:skill:lint';
+  const under = {
+    'the Kit is loaded': (it) => loadUnder(it, [lintRow], use),
+    'another item goes in': async (it) => {
+      mouseDown(it, use);
+      it.kit.session.addMany([{ id: 's-tidy', kind: 'skill', name: 'tidy' }]);
+    },
+  };
+  for (const [what, change] of Object.entries(under)) {
+    await t.test(what, async (t) => {
+      const it = await lintShared(t);
+      const { session } = it.kit;
+      await loadUnder(it, [lintRow]);
+      await fileThere(it);
+      const differs = () => {
+        it.kit.differs.add('kept:skill:lint');
+        updateBuilder(it.kit);
+        assert.equal(it.shown(use), true);
+      };
+      differs();
+      await change(it);
+      differs(); // offered again before the release
+      const { items } = session;
+      await release(it, use);
+      assert.deepEqual([session.items, items[0]], [items, 'kept:skill:lint']);
+      differs();
+      await it.press(use);
+      assert.deepEqual(['s-lint', 'kept:skill:lint'].map((id) => session.items.includes(id)), [true, false]);
     });
   }
 });

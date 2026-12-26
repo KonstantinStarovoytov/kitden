@@ -433,8 +433,9 @@ from the page yet. Open **Kits**, then choose a project and a client.
 - **Changed on GitHub. Not updated.** means that the gist is not as you left it. **Load
   from GitHub** puts that Kit in place of yours. **Share as new** makes a new gist of yours and
   leaves the old one.
-- **Kept as shared** marks an item that goes in the file as it was shared, not as it is on this
-  computer. To send yours, take the item out, add it again and press **Update**.
+- **Shared copy** holds the items that go in the file as they were shared, not as they are on this
+  computer. When yours differs, **Use local** takes yours, with its files; **Update** sends it.
+  Before **Update**, the plus on the shared item brings it back.
 - When `gh` is not signed in or cannot make gists, **Copy sign-in command** copies the command to
   run in your terminal. It gives the GitHub CLI wider access to your account than gists, and the
   CLI stores that sign-in. Without `gh` the page links to its site.

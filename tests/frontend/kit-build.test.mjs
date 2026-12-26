@@ -16,7 +16,7 @@ function element() {
 }
 globalThis.document = { createElement: element, createElementNS: element };
 
-const { buildGroups, buildLine, bulkPress, bulkRows, fullWords, keepCopies, keptView, noFile, offersCopy, quietAsk, rowMark, rowPicks, rowView, shelfCards, withShared } = await import('../../src/kitden/web/static/js/kit-build.js');
+const { buildGroups, buildLine, bulkPress, bulkRows, fullWords, keepCopies, keptView, noFile, offersCopy, offersLocal, quietAsk, rowMark, rowPicks, rowView, shelfCards, withShared } = await import('../../src/kitden/web/static/js/kit-build.js');
 const { KIT_WHY, kitCopy, kitRows, roomWords, rowButton } = await import('../../src/kitden/web/static/js/kit-draft.js');
 const { FILES_IN, fileCount, keptItem, LEFT_OUT } = await import('../../src/kitden/web/static/js/kit-share.js');
 const { itemFields } = await import('../../src/kitden/web/static/js/kits-details.js');
@@ -402,7 +402,7 @@ const keptPlugin = (row, name, repo) => ({ row, kind: 'plugin', name, fields: { 
 const keptServer = (row, name) => ({ row, kind: 'mcp', name, fields: { kind: 'mcp', registry: name }, in: true });
 const keep = (...rows) => new Map(rows.map((row) => [keptItem(row), row]));
 const K = 'kept:skill:tables';
-const sharedRow = (kind, name, id) => ({ key: id, id, kind, name, why: null, bulk: false, copies: [] });
+const sharedRow = (kind, name, id) => ({ key: id, id, kind, name, why: null, bulk: false, copies: [], local: null });
 
 test('kept items stand first, in one group, in the order of the file, also when they are out', () => {
   const kept = keep(keptRow(3, 'Tables', { in: false }), keptServer(1, 'io.example/db'), keptRow(2, 'nowhere'));
@@ -410,7 +410,7 @@ test('kept items stand first, in one group, in the order of the file, also when 
   assert.deepEqual(first, { id: 'kept', label: 'Shared copy', rows: [
     sharedRow('mcp', 'io.example/db', 'kept:mcp:io.example/db'),
     sharedRow('skill', 'nowhere', 'kept:skill:nowhere'),
-    sharedRow('skill', 'Tables', K),
+    { ...sharedRow('skill', 'Tables', K), local: { id: 'id-tables', kind: 'skill', name: 'tables' } },
   ] });
   assert.deepEqual(others, built());
   assert.deepEqual(bulkRows(first.rows), []);
@@ -429,6 +429,17 @@ test("a kept item's words: its form, a local difference, what blocks it", () => 
   assert.deepEqual(keptView(item, true), view('Local copy differs'));
   assert.deepEqual(keptView({ ...item, blocked: 'May hold a secret' }, true), view('May hold a secret', 'left'));
   assert.deepEqual(keptView(keptServer(1, 'io.example/db'), false), onRow('kept', 'Public source'));
+});
+
+test('Use local is offered for one copy that can be picked, while it differs', () => {
+  const local = (groups, name) => withShared(groups, keep(keptRow(1, name)))[0].rows[0];
+  const twins = [{ id: 'docs', label: 'Docs', rows: [{ ...bulkRow('t1'), name: 'twin', copies: ['t1'] }, { ...bulkRow('t2'), name: 'twin', copies: ['t2'] }] }];
+  const gone = [{ id: 'docs', label: 'Docs', rows: [{ ...bulkRow('old'), name: 'lost', copies: [], gone: true }] }];
+  assert.equal(local(built(), 'lint').local.id, 'id-lint'); // in two groups, one id
+  for (const [groups, name] of [[twins, 'twin'], [gone, 'lost'], [built(), 'nowhere']]) assert.equal(local(groups, name).local, null, name);
+  const row = local(built(), 'lint');
+  const item = keptRow(1, 'lint');
+  assert.deepEqual([keptView(item, true), keptView(item, false), keptView({ ...item, blocked: 'May hold a secret' }, true)].map((now) => offersLocal(row, now)), [true, false, false]);
 });
 
 test('the count holds kept items: 5 of 5 included · 2 as files', () => {

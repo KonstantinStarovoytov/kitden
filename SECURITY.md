@@ -102,6 +102,9 @@ checks, also a file made by hand:
 3. No name, path or text in it looks like a secret.
 4. No skill in it uses files outside its own folder.
 
+**Use local** puts this computer's text of one shared skill in the Kit file. It leaves only with
+**Update** or **Share as new**, after the same checks.
+
 The secret check is a guess: it misses secrets it does not know the shape of, so read the files
 first. Only then does Kitden ask the person's own `gh` which account is signed in, and run
 `gh gist create` once: the exact bytes on standard input, a secret gist, the Kit's name in its

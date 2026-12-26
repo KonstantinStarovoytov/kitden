@@ -7,7 +7,8 @@
 // source is unknown has Choose a public copy… too.
 // Items kept as they were shared stand first, under Shared copy (kit-build.js withShared). One and this
 // computer's copy of the same skill are never both in: a press on one row swaps them, a group's button
-// and Select all leave the kept one in.
+// and Select all leave the kept one in. A kept one whose copy here is another has Use local: it swaps
+// them too, and that copy goes as files.
 //
 // The page (kits-page.js) owns the Kit and gives it here:
 // `kit`: { client, session (kit-share.js shareSession), saver
@@ -35,7 +36,7 @@ import {
   viewOf as savedView,
 } from "./kit-saved.js";
 import { KIT_WORDS, rowButton } from "./kit-draft.js";
-import { buildLine, bulkPress, bulkRows, current, fullWords, isKept, keepCopies, keptView, noFile, offersCopy, rowMark, rowPicks, rowView, waits, withShared } from "./kit-build.js";
+import { buildLine, bulkPress, bulkRows, current, fullWords, isKept, keepCopies, keptView, noFile, offersCopy, offersLocal, rowMark, rowPicks, rowView, waits, withShared } from "./kit-build.js";
 import { stackCue, stackMark } from "./kit-stack.js";
 import { chooseCopy, closeRow, openRow, updateRow } from "./kits-details.js";
 import { switchNode } from "./details.js";
@@ -47,6 +48,7 @@ import { data } from "./store.js";
 import { say as sayAloud } from "./toast.js";
 
 export const NEW_KIT = "New Kit";
+export const USE_LOCAL = "Use local";
 
 // A control that takes no press now. Never :disabled: it would lose the focus.
 const turnOff = (node, off) => (off ? node.setAttribute("aria-disabled", "true") : node.removeAttribute("aria-disabled"));
@@ -270,10 +272,10 @@ function heldId(row, items) {
 // focus back to it. Its spoken name starts with the item's: many rows have the same words. A `held`
 // row keeps its own why there, beside the server's words. Once the pick of a `held` or `gone` row is
 // out nothing can go in: it has no cell in the Kit. A row of a kept item has no left cell, as it is not
-// this computer's, and `heading`, its group's, is read with it. `pick`: Choose a public copy…, beside the words
-// or where a narrow window keeps its place (style.css); the focus on it goes to the row's cell
-// before it goes.
-function mirrorRow({ key, id, kind, name, why, gone, held }, on, { session, press, more, pick, heading }) {
+// this computer's, and `heading`, its group's, is read with it. `pick`: Choose a public copy…, or Use
+// local on the row of a kept item, beside the words or where a narrow window keeps its place
+// (style.css); the focus on it goes to the row's cell before it goes.
+function mirrorRow({ key, id, kind, name, why, gone, held, local }, on, { session, press, more, pick, heading }) {
   const item = { name };
   const note = why ? el("p", "note mirror-note", why) : null;
   const alone = gone || isKept(id);
@@ -296,6 +298,7 @@ function mirrorRow({ key, id, kind, name, why, gone, held }, on, { session, pres
   target.setAttribute("aria-label", `Add ${name} to Kit`);
   target.append(icon("plus", 15, "mirror-plus"));
   const same = samePress(target, session);
+  pressesOnce(target); // the focus may come here from `choose` with the key still down
   target.addEventListener("click", () => { if (same()) press(); });
   const words = el("button", "kit-row-words");
   words.type = "button";
@@ -319,12 +322,15 @@ function mirrorRow({ key, id, kind, name, why, gone, held }, on, { session, pres
   });
   const before = isKept(id) ? heading : held && note;
   target.setAttribute("aria-describedby", before ? `${named(before)} ${named(text)}` : named(text));
-  const choose = button(CHOOSE_COPY, () => {
+  const label = isKept(id) ? USE_LOCAL : CHOOSE_COPY;
+  const choose = button(label, () => {
+    if (isKept(id) && !sameLocal()) return;
     choose.focus({ preventScroll: true }); // as the words
     pick();
   }, "btn ghost small kit-row-choose");
+  const sameLocal = samePress(choose, session);
   choose.dataset.focus = `kits:choose:${key}`;
-  choose.setAttribute("aria-label", `${CHOOSE_COPY} for ${name}`);
+  choose.setAttribute("aria-label", `${label} for ${name}`);
   choose.hidden = true;
   const said = el("div", "kit-row-said");
   said.append(words, choose);
@@ -353,7 +359,7 @@ function mirrorRow({ key, id, kind, name, why, gone, held }, on, { session, pres
     const opens = Boolean(view.words) && view.state !== "out";
     words.tabIndex = opens ? 0 : -1;
     turnOff(words, !opens);
-    const offers = offersCopy(view);
+    const offers = isKept(id) ? offersLocal({ local }, view) : offersCopy(view);
     if (!offers && document.activeElement === choose) target.focus({ preventScroll: true });
     choose.hidden = !offers;
     if (text.textContent === view.words) return;
@@ -594,6 +600,11 @@ function bodyNodes(kit) {
     };
     chooseCopy(kit, { id, kind: row.kind, name: row.name }, { choose, stands, closed });
   };
+  // Use local: this computer's copy of a kept item in its place, as files.
+  const useLocal = (row) => {
+    if (kit.saver.paused || !offersLocal(row, viewOf(kit, row.id))) return;
+    if (session.addMany([{ ...row.local, asFiles: true }], { swap: true })) askAgain(kit);
+  };
   const canBulk = (rows) => bulkRows(bulkOf(rows)).length > 0;
   const allIn = (rows) => {
     const { add, room } = bulkPress(bulkOf(rows), [...shown]);
@@ -626,7 +637,7 @@ function bodyNodes(kit) {
     }
     grid.append(head);
     for (const row of group.rows) {
-      const made = mirrorRow(row, inKit(row, shown), { session, press: () => one(row), more: () => more(row), pick: () => pick(row), heading });
+      const made = mirrorRow(row, inKit(row, shown), { session, press: () => one(row), more: () => more(row), pick: () => (isKept(row.id) ? useLocal(row) : pick(row)), heading });
       grid.append(...made.nodes);
       if (made.set) drawnRows.push({ row, on: inKit(row, shown), ...made });
     }

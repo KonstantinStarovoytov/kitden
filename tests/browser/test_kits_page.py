@@ -2353,9 +2353,10 @@ def test_a_kit_of_kept_items_alone_works_whole(browser, linker, tmp_path, monkey
         assert page.refused[0][1] == 422
 
 
-def test_this_computers_copy_is_sent_only_after_two_presses(browser, linker):
+def test_use_local_sends_this_computers_copy_with_update(browser, linker, monkeypatch):
     github = linker.github
     with clipboard_tab(browser, linker.url) as page:
+        one_read_a_scan(page, monkeypatch)  # a second one could put the file back under a press
         lint_shared(page)
         load(page)
         expect(shared_words(page, "lint")).to_have_text("Files included · 1 file")
@@ -2364,20 +2365,29 @@ def test_this_computers_copy_is_sent_only_after_two_presses(browser, linker):
         lint.write_text(lint.read_text() + "\nA line of today.\n")
         rescan(page)
         expect(shared_words(page, "lint")).to_have_text("Local copy differs")
+        use = page.get_by_role("button", name="Use local for lint", exact=True)
         expect(update(page)).to_be_disabled()
+        use.focus()
+        page.keyboard.down("Enter")
+        page.keyboard.down("Enter")  # held: the repeat comes to the plus and does nothing
+        page.keyboard.up("Enter")
+        expect(shared_row(page, "lint")).to_be_focused()
+        expect(shared_row(page, "lint")).to_have_attribute("aria-pressed", "false")
+        local = add(page, "lint").last
+        expect(local).to_have_attribute("aria-pressed", "true")
+        expect(room(page)).to_have_text("1 of 1 included · 1 as files")
+        shared_row(page, "lint").click()  # the way back, and again
+        expect(local).to_have_attribute("aria-pressed", "false")
+        use.click()
+        expect(update(page)).to_be_enabled()
         switch = page.get_by_role("switch", name="Include files")
         expect(switch).to_have_attribute("aria-checked", "false")
-        shared_row(page, "lint").click()
-        expect(in_kit(page)).to_have_text("0")
-        switch.click()
-        add(page, "lint").last.click()
-        expect(words(page, "lint").last).to_contain_text("Files included")
-        expect(update(page)).to_be_enabled()
         assert newest(only_gist(github)) == before
         update(page).click()
         expect(room(page)).to_have_text("1 of 1 included · 1 as files · Updated")
         after = newest(only_gist(github))
         assert "A line of today." in after and "A line of today." not in before
+        expect(page.get_by_role("heading", name="Shared copy")).to_have_count(0)
 
 
 @pytest.mark.parametrize("way", ["Share as new", "Load from GitHub"])
@@ -2615,8 +2625,9 @@ def test_each_way_out_is_pressed_once(browser, linker):
             page.reload()
 
 
-def test_kept_words_and_the_menu_in_a_narrow_window(browser, linker):
+def test_kept_words_and_the_menu_in_a_narrow_window(browser, linker, monkeypatch):
     with clipboard_tab(browser, linker.url) as page:
+        one_read_a_scan(page, monkeypatch)
         page.set_viewport_size({"width": 390, "height": 844})
         lint_shared(page)
         lint = linker.home / ".claude/skills/lint/SKILL.md"
@@ -2629,6 +2640,8 @@ def test_kept_words_and_the_menu_in_a_narrow_window(browser, linker):
             "n => [n.scrollWidth, n.scrollHeight, n.clientWidth, n.clientHeight]"
         )
         assert wide <= room_for and high <= tall
+        use = page.get_by_role("button", name="Use local for lint", exact=True)
+        expect(use).to_be_in_viewport(ratio=1)
         # The menu stays in the window, with a short name and a long one.
         for name in ("A", "Team Kit " + "for reviews " * 4):
             key(page, "kits:name").fill(name)

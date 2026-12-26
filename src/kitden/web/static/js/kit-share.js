@@ -1,9 +1,10 @@
 // A Kit's file, for the Kits page (kits-page.js, kits-builder.js, kits-details.js).
 // /api/kits/export builds the document for the picked items of one project and one client, and says
-// what is left out and why. With Include files on, the person's own skills go in as text files, and
-// the page shows each file's exact text before the download. The page downloads the server's exact
-// text, in the browser: the file is not sent anywhere, and the server writes no file. The request
-// holds ids, the switch, the Kit's name and, for items kept as they were shared, the text they were
+// what is left out and why. With Include files on, the person's own skills go in as text files; one
+// taken by Use local (`asFiles`) goes so with the switch off too. The page shows each file's exact
+// text before the download. The page downloads the server's exact text, in the browser: the file is
+// not sent anywhere, and the server writes no file. The request holds ids, the switch, which picks
+// always go as files, the Kit's name and, for items kept as they were shared, the text they were
 // shared in. Any change of the items, project, client or switch, or a read of the setup after the ask,
 // drops the document. Nothing about it is stored or put in the address.
 import { notPrepared, postJson } from "./api.js";
@@ -179,12 +180,13 @@ export function shareState(answer) {
 //
 // A pick that was shared has a stored row, `{ row, files, data }`: its row in the base, whether it went
 // as files, and that row's content. It goes back to that row, as a kept item, when a current answer
-// leaves it out or has it in the other form, and when Include files goes off. The file is then asked
-// for again, and one without it is never offered. Only the person makes a pick of it again.
+// leaves it out or has it in the other form, and when Include files goes off (one marked `asFiles`
+// stays then). The file is then asked for again, and one without it is never offered. Only the person
+// makes a pick of it again.
 export function shareSession({ show, rows = () => {}, post = postJson }) {
   let project = "";
   let client = "";
-  const picked = new Map(); // id -> { serial, stored: a stored row or null, item: the { id, kind, name } added }, in the order added
+  const picked = new Map(); // id -> { serial, stored: a stored row or null, item: the { id, kind, name, asFiles? } added }, in the order added
   const chosen = new Map();
   let base = null; // its text
   let kept = new Map(); // item -> { row, kind, name, fields?, files?, blocked?, in }
@@ -279,6 +281,8 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
     if (chosen.size) body.chosen = Object.fromEntries(chosen);
     if (download) body.download = true;
     if (files) body.with_files = true;
+    const marked = body.items.filter((id) => picked.get(id).item.asFiles);
+    if (marked.length) body.as_files = marked;
     let answer = null;
     try {
       answer = await post(EXPORT, body);
@@ -318,7 +322,7 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
     // Add the items (`{ id, kind, name }`; a kept one by its id alone) not in yet, in order, all or
     // none: none when the Kit would pass KIT_ITEMS. A kept item that was taken out goes back in. With
     // `swap`, what is in and is the same skill goes out; without it, the copy of a kept item that is in
-    // is not added. True when some were added.
+    // is not added. One with `asFiles` always goes as files. True when some were added.
     addMany(list, { swap = false } = {}) {
       const known = ({ id }) => !id.startsWith("kept:") || kept.has(id);
       const fresh = new Map(list.filter((item) => known(item) && !isIn(item.id) && (swap || !sameKept(item).length)).map((item) => [item.id, item]));
@@ -439,13 +443,13 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
       return files;
     },
     // Include files on or off: the document goes; the page asks again. Off, the picks shared as files
-    // go back first.
+    // go back first, but not those marked `asFiles`.
     setFiles(on) {
       if (frozen) return false;
       files = Boolean(on);
       turn += 1;
       last = null;
-      if (!files) goBack([...picked].filter(([, { stored }]) => stored && stored.files).map(([id]) => id));
+      if (!files) goBack([...picked].filter(([, { stored, item }]) => stored?.files && !item.asFiles).map(([id]) => id));
       return true;
     },
     // A new Kit starts with the switch off, and asks nothing.

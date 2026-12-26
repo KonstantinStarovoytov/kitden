@@ -854,6 +854,41 @@ test('a pick that goes back to its shared form takes out another pick of the sam
   assert.deepEqual([asks[1].body.items, asks[1].body.keep], [[A.id], [2]]);
 });
 
+test('a pick marked as files is sent so, and no other item changes', async () => {
+  const it = opened(packRow(1, A.name), refRow(2, B.name));
+  const { session, asks } = it;
+  session.addMany([C]);
+  session.addMany([{ ...A, asFiles: true }], { swap: true });
+  session.ask();
+  assert.deepEqual(asks[0].body, { project: 'p1', client: 'codex', items: [C.id, A.id], name: 'Team Kit', base: 'BASE', keep: [2], as_files: [A.id] });
+  // Shared beside C, an ordinary pick with files. The switch goes off: only C goes back.
+  session.setFiles(true);
+  await it.share('ABC', { packed: [asFiles(A, 1), asFiles(C, 3)], kept: [{ ...refRow(2, B.name), at: 2 }], package: true }, [packRow(1, A.name), refRow(2, B.name), packRow(3, C.name)]);
+  session.setFiles(false);
+  assert.deepEqual([session.picked, names(session)], [[A.id], [B.name, C.name, A.id]]);
+  session.ask();
+  const { items, keep, as_files, with_files } = asks.at(-1).body;
+  assert.deepEqual([items, keep, as_files, with_files], [[A.id], [2, 3], [A.id], undefined]);
+  // Taken out and added by its plus, it has no mark.
+  session.remove(A.id);
+  session.addMany([A]);
+  session.ask();
+  assert.equal('as_files' in asks.at(-1).body, false);
+});
+
+test('a local copy that cannot travel: Update would send the rest, and the plus brings the shared item back', async () => {
+  const { session, asks, answer } = opened(packRow(1, A.name), refRow(2, B.name));
+  const [a, b] = session.items;
+  session.addMany([{ ...A, asFiles: true }], { swap: true });
+  session.ask();
+  await answer(docAnswer('B alone', { excluded: [left(A, 'Has a file that cannot travel')], kept: [{ ...refRow(2, B.name), at: 1 }] }));
+  assert.deepEqual([asks.length, session.attempt().text, session.items, session.kept.get(a).in], [1, 'B alone', [b, A.id], false]);
+  session.addMany([{ id: a }], { swap: true });
+  session.ask();
+  const { items, keep } = asks[1].body;
+  assert.deepEqual([session.items, items, keep, 'as_files' in asks[1].body], [[a, b], [], [1, 2], false]);
+});
+
 test('after settle each item has the row of the new text', async () => {
   const it = opened(refRow(1, B.name));
   const { session, asks } = it;

@@ -7,12 +7,13 @@
 //   all presses skip the row. `own`: the Library's entry, the same whichever copy loads, so `key` is
 //   too. `copies`: the inventory ids the row stands for (rowPicks, keepCopies). A plugin's row also
 //   has `plugin`, its id ("name@market"; `name` is what the client shows), and `market`, where its
-//   marketplace comes from ("github.com/owner/repo"), each null when not known.
+//   marketplace comes from ("github.com/owner/repo"), each null when not known. A kept item's row has
+//   `local`: this computer's copy of the skill, an Item, or null for none or more than one (withShared).
 // Group = { id: string, label: string, rows: Row[] }: `id` is "kept", "plugins", a task id or "other".
 // Item = { id: string, kind: "plugin"|"skill", name: string }
 // A kept item (kit-share.js shareSession `kept`) goes in as it was shared. It is never this computer's
 // copy, and has a row of its own in the first group, "kept" (withShared).
-import { FILES_IN, fileCount, keptItem, KIT_ITEMS, LEFT_OUT, PUBLIC_SOURCE, shareItems } from "./kit-share.js";
+import { FILES_IN, fileCount, keptItem, KIT_ITEMS, LEFT_OUT, PUBLIC_SOURCE, sameSkill, shareItems } from "./kit-share.js";
 import { KIT_WHY, kitRows, roomWords } from "./kit-draft.js";
 import { TASKS } from "./words.js";
 
@@ -67,9 +68,14 @@ export const rowPicks = ({ id, copies = [] }, items) => items.filter((one) => on
 // was taken out keeps its row.
 export function withShared(groups, kept) {
   if (!kept.size) return groups;
+  const here = groups.flatMap((group) => group.rows).filter((row) => row.id && !row.gone);
+  const localOf = (one) => {
+    const copies = new Map(here.filter((row) => sameSkill(row, one)).map(({ id, kind, name }) => [id, { id, kind, name }]));
+    return copies.size === 1 ? [...copies.values()][0] : null;
+  };
   const rows = [...kept.values()].sort((a, b) => a.row - b.row).map((one) => {
     const id = keptItem(one);
-    return { key: id, id, kind: one.kind, name: one.name, why: null, bulk: false, copies: [] };
+    return { key: id, id, kind: one.kind, name: one.name, why: null, bulk: false, copies: [], local: localOf(one) };
   });
   return [{ id: "kept", label: SHARED_COPY, rows }, ...groups];
 }
@@ -139,6 +145,9 @@ export function keptView({ files, blocked }, differs) {
 // Whether a row (`now`: its rowView) has Choose a public copy… on it. Other reasons that a choice can
 // answer have it in Details only.
 export const offersCopy = (now) => now.state === "left" && now.unknown && now.pick;
+
+// Whether a kept item's row (`now`: its keptView) has Use local on it.
+export const offersLocal = (row, now) => Boolean(row.local) && now.words === DIFFERS;
 
 // Whether `view` says that there is no file: a failed read or scan, or an answer that refuses the Kit.
 export const noFile = (view) => Boolean(view && (["failed", "none"].includes(view.state) || view.scanFailed));

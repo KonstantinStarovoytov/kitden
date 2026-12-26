@@ -23,7 +23,8 @@ compares it with fixed rules on your computer; no AI model reads it, and Kitden 
 run the files while importing them. A skill from it is added only after its source is checked
 and you review and apply the change. **Share link** and **Update** put a Kit file in a secret
 GitHub gist with your own `gh`, **Delete** removes the gist, and opening a Kit link reads the
-file back; no AI model reads or writes it on the way.
+file back; no AI model reads or writes it on the way. **Use local** takes your copy of a skill
+into that file; no AI model reads it.
 
 ## Automated reviewers
 

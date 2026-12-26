@@ -2990,17 +2990,19 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>K236. This computer's copy is sent only after two presses</summary>
+<summary>K236. Use local sends this computer's copy with Update</summary>
 
-**Why:** a changed file would go to GitHub unseen<br>
-**Test:** `test_kits_page.py::test_this_computers_copy_is_sent_only_after_two_presses`<br>
+**Why:** a changed skill would take four steps, or go to GitHub unseen<br>
+**Test:** `test_kits_page.py::test_use_local_sends_this_computers_copy_with_update`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
 | 1 | Setup as K235, loaded from GitHub. Change lint on disk and click **Rescan** | Under "Shared copy" lint says "Files included · 1 file", then "Local copy differs"; **Update** is off |
-| 2 | Take it out there, turn **Include files** on, put lint in from its own row | "Files included"; the gist is as it was |
-| 3 | Click **Update** | The gist holds the new text |
+| 2 | Focus **Use local** on lint and hold Enter | The shared lint is out, with the focus; this computer's lint is in; "1 of 1 included · 1 as files" |
+| 3 | Click the plus on the shared lint | It is back; this computer's lint is out |
+| 4 | Click **Use local** | **Update** is on, **Include files** is off; the gist is as it was |
+| 5 | Click **Update** | "Updated"; the gist holds the new text; "Shared copy" is gone |
 
 </details>
 <details>
@@ -3098,7 +3100,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K236 in a window 390 px wide | "Local copy differs" is whole |
+| 1 | Setup as K236 in a window 390 px wide | "Local copy differs" is whole and **Use local** is in the window |
 | 2 | Open **…** with a short name and a long one, 390 and 1280 px wide | The menu is in the window; nothing scrolls sideways |
 
 </details>

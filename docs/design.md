@@ -283,7 +283,9 @@ counts it. The title is the Kit's name, edited in place, with a small **Copy lin
 under the title, and the menu opens at the page's left edge. Items of a shared Kit that are kept as
 they were shared stand first, under **Shared copy**, with no left cell and in the order of the file;
 one that was taken out keeps its place and a plus. Group buttons and **Select all** pass them by, and
-this computer's row of the same skill too. Their words wrap where the rows are narrow. A line under
+this computer's row of the same skill too. Their words wrap where the rows are narrow. One that says
+"Local copy differs" has a quiet **Use local** where other rows have **Choose a public copy…**, when
+one copy here can go in. A line under
 each row that can go in is always there, so nothing moves when the server's words come; the words
 are a button that opens Details, in the accent for **Files included** and amber for **Left out**. A
 pick or an answer changes the nodes that are there and keeps the focus.
