@@ -105,10 +105,11 @@ export function writeButton(kit, label, key, className, can, run) {
 }
 
 // For a control that changes the Kit's items: asked once at its click, whether the items are the ones that
-// were there when the press on `node` began. A click with no start heard counts; a held key's repeats
-// are no clicks. It guards the Kit's items, not the rows: a rescan alone does not move the version.
-export function samePress(node, session) {
-  const startedAt = atPressStart(node, () => session.version);
+// were there when the press on `node` began. A press that began while the saver was `paused` never
+// counts. A click with no start heard counts; a held key's repeats are no clicks. It guards the Kit's
+// items, not the rows: a rescan alone does not move the version.
+export function samePress(node, { session, saver }) {
+  const startedAt = atPressStart(node, () => (saver.paused ? null : session.version));
   pressesOnce(node);
   return () => [undefined, session.version].includes(startedAt());
 }
@@ -277,7 +278,7 @@ function heldId(row, items) {
 // this computer's, and `heading`, its group's, is read with it. `pick`: Choose a public copy…, or Use
 // local on the row of a kept item, beside the words or where a narrow window keeps its place
 // (style.css); the focus on it goes to the row's cell before it goes.
-function mirrorRow({ key, id, kind, name, why, gone, held, local }, on, { session, press, more, pick, heading }) {
+function mirrorRow({ key, id, kind, name, why, gone, held, local }, on, { kit, press, more, pick, heading }) {
   const item = { name };
   const note = why ? el("p", "note mirror-note", why) : null;
   const alone = gone || isKept(id);
@@ -299,7 +300,7 @@ function mirrorRow({ key, id, kind, name, why, gone, held, local }, on, { sessio
   target.dataset.focus = `kits:row:${key}`;
   target.setAttribute("aria-label", `Add ${name} to Kit`);
   target.append(icon("plus", 15, "mirror-plus"));
-  const same = samePress(target, session);
+  const same = samePress(target, kit);
   target.addEventListener("click", () => { if (same()) press(); });
   const words = el("button", "kit-row-words");
   words.type = "button";
@@ -329,7 +330,7 @@ function mirrorRow({ key, id, kind, name, why, gone, held, local }, on, { sessio
     choose.focus({ preventScroll: true }); // as the words
     pick();
   }, "btn ghost small kit-row-choose");
-  const sameLocal = samePress(choose, session);
+  const sameLocal = samePress(choose, kit);
   choose.dataset.focus = `kits:choose:${key}`;
   choose.setAttribute("aria-label", `${label} for ${name}`);
   choose.hidden = true;
@@ -468,7 +469,7 @@ function footNodes(kit, all) {
   const filesLabel = el("label", "kit-files-switch");
   filesLabel.append(files, filesWords);
   // On the label: a press on the words starts there, and one on the switch comes up to it.
-  const same = samePress(filesLabel, session);
+  const same = samePress(filesLabel, kit);
   // A mouse press takes only the file that was there when the button went down: another one came under
   // the press, unseen. A press by keys has no `detail`. A name the rule refuses names no file.
   let down = null;
@@ -625,7 +626,7 @@ function bodyNodes(kit) {
     head.append(heading);
     if (group.rows.some((row) => row.bulk)) {
       const press = rowButton(group.label, () => (same() ? many(group.rows) : undefined));
-      const same = samePress(press, session);
+      const same = samePress(press, kit);
       press.dataset.focus = `kits:group:${group.id}`;
       names.push(() => {
         const on = allIn(group.rows);
@@ -638,7 +639,7 @@ function bodyNodes(kit) {
     }
     grid.append(head);
     for (const row of group.rows) {
-      const made = mirrorRow(row, inKit(row, shown), { session, press: () => one(row), more: () => more(row), pick: () => (isKept(row.id) ? useLocal(row) : pick(row)), heading });
+      const made = mirrorRow(row, inKit(row, shown), { kit, press: () => one(row), more: () => more(row), pick: () => (isKept(row.id) ? useLocal(row) : pick(row)), heading });
       grid.append(...made.nodes);
       if (made.set) drawnRows.push({ row, on: inKit(row, shown), ...made });
     }
@@ -654,7 +655,7 @@ function bodyNodes(kit) {
     session.clear();
     return askAgain(kit);
   }, "btn ghost small");
-  const same = samePress(all, session);
+  const same = samePress(all, kit);
   all.dataset.focus = "kits:all";
   names.push(() => {
     const clear = picks() < shown.size ? "Clear local picks" : "Clear selection";

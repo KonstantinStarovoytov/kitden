@@ -740,6 +740,55 @@ test('a press on Use local, held while the items change, changes nothing', async
   }
 });
 
+test('a press that began while the Kit was busy changes nothing when the read fails', async (t) => {
+  const kept = ['kept:skill:lint'];
+  // What the next request holds after a fresh press.
+  const presses = {
+    'kits:choose:kept:skill:lint': { items: ['s-lint'], as_files: ['s-lint'] },
+    'kits:row:other:lint': { items: ['s-lint'] },
+    'kits:row:kept:skill:lint': null, // the Kit is empty: no request
+    'kits:row:other:tidy': { items: ['s-tidy'], keep: [1] },
+    'kits:group:other': { items: ['s-tidy'], keep: [1] },
+    'kits:all': { items: ['s-tidy'], keep: [1] },
+    'kits:files': { items: [], keep: [1], with_files: true },
+  };
+  for (const [key, after] of Object.entries(presses)) {
+    await t.test(key, async (t) => {
+      const it = await lintShared(t);
+      const { session, saver } = it.kit;
+      await loadUnder(it, [lintRow]);
+      await fileThere(it);
+      it.kit.differs.add('kept:skill:lint');
+      updateBuilder(it.kit);
+      const asked = async () => {
+        const before = it.sent.length;
+        session.ask();
+        await it.settle();
+        const body = it.sent.slice(before).find(([path]) => path === '/api/kits/export')?.[1];
+        return body && Object.fromEntries(['items', 'keep', 'as_files', 'with_files'].filter((name) => name in body).map((name) => [name, body[name]]));
+      };
+      let answer = null;
+      it.answers['/api/kits/mine/open'] = new Promise((resolve) => { answer = resolve; });
+      it.kit.load();
+      await it.settle();
+      assert.deepEqual([saver.busy, it.find(key).attributes['aria-disabled']], ['load', 'true']);
+      const { version } = session;
+      mouseDown(it, key);
+      answer({ refused: 502, state: 'no_answer', detail: 'GitHub did not answer.' });
+      await it.settle();
+      await it.settle();
+      // The pause is over, with the items of before: only the start of the press can stop it.
+      assert.deepEqual([saver.busy, session.version, it.find(key).attributes['aria-disabled'], it.shown(key)], [null, version, undefined, true]);
+      await release(it, key);
+      assert.deepEqual([session.items, session.files, await asked()], [kept, false, { items: [], keep: [1] }]);
+      // A press of now counts.
+      mouseDown(it, key);
+      await release(it, key);
+      assert.deepEqual(await asked() ?? null, after);
+    });
+  }
+});
+
 // The key goes down on `key`, or repeats there: what holds it hears that too. As in a browser, Enter
 // that nothing stopped is a click, also on a control that is only aria-disabled.
 async function enterDown(it, key, repeat = false) {
