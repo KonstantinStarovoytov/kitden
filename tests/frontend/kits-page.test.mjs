@@ -342,6 +342,31 @@ test('Select all passes by two local skills with the name of a kept item', async
   assert.deepEqual(session.items, ['s-tidy', 's-lint-2']);
 });
 
+test('a press on a second local skill of one name leaves the first in', async (t) => {
+  for (const rows of [[], [packed(1, 'elsewhere')]]) {
+    await t.test(rows.length ? 'beside a shared item of another name' : 'with nothing shared', async (t) => {
+      const it = await keptKit(t, rows);
+      const { session } = it.kit;
+      const shared = session.items;
+      await secondLint(it);
+      await it.press('kits:row:other:lint');
+      await it.press('kits:row:other:lint-2');
+      assert.deepEqual(session.items, [...shared, 's-lint', 's-lint-2']);
+    });
+  }
+});
+
+test('the plus on a shared item takes out each local pick of its name', async (t) => {
+  const it = await keptKit(t, [packed(1, 'lint')]);
+  const { session } = it.kit;
+  await secondLint(it);
+  await it.press('kits:row:other:lint');
+  await it.press('kits:row:other:lint-2');
+  assert.deepEqual(session.items, ['s-lint', 's-lint-2']);
+  await it.press('kits:row:kept:skill:lint');
+  assert.deepEqual(session.items, ['kept:skill:lint']);
+});
+
 test('a group with kept items alone has no button, nor has the foot Select all', async (t) => {
   const it = await keptKit(t, [packed(1, 'lint')], ['lint']);
   assert.deepEqual([it.shown('kits:group:other'), it.shown('kits:all'), it.shown('kits:download')], [false, false, true]);

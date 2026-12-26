@@ -321,12 +321,12 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
     },
     // Add the items (`{ id, kind, name }`; a kept one by its id alone) not in yet, in order, all or
     // none: none when the Kit would pass KIT_ITEMS. A kept item that was taken out goes back in. With
-    // `swap`, what is in and is the same skill goes out; without it, the copy of a kept item that is in
-    // is not added. One with `asFiles` always goes as files. True when some were added.
+    // `swap`, a kept item takes out the picks of the same skill, and a pick the kept one, never another
+    // pick; without it, the copy of a kept item that is in is not added. One with `asFiles` always goes as files. True when some were added.
     addMany(list, { swap = false } = {}) {
       const known = ({ id }) => !id.startsWith("kept:") || kept.has(id);
       const fresh = new Map(list.filter((item) => known(item) && !isIn(item.id) && (swap || !sameKept(item).length)).map((item) => [item.id, item]));
-      const out = new Set(swap ? [...fresh].flatMap(([id, item]) => [...sameKept(kept.get(id) || item), ...samePicks(kept.get(id) || item)]) : []);
+      const out = new Set(swap ? [...fresh].flatMap(([id, item]) => (kept.has(id) ? samePicks(kept.get(id)) : sameKept(item))) : []);
       if (frozen || !fresh.size || items().length - out.size + fresh.size > KIT_ITEMS) return false;
       out.forEach(takeOut);
       for (const [id, item] of fresh) {
