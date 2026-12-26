@@ -826,35 +826,55 @@ test('an item taken out and added again while a write runs has no stored row aft
   assert.deepEqual([it.asks.length, it.session.kit], [2, 'A alone']);
 });
 
-test("a pick with a kept item's name is left out, never swapped", async () => {
-  const it = opened(refRow(1, A.name));
-  const { session, asks, answer } = it;
+test('a shared skill and this computer\'s copy of it are never both in', () => {
+  const { session, asks } = opened(refRow(1, 'SKILL-1'), refRow(2, B.name)); // A is "skill-1"
+  const [a, b] = session.items;
+  assert.equal(session.addMany([A], { swap: true }), true);
+  assert.deepEqual([session.items, session.kept.get(a).in], [[b, A.id], false]);
+  session.ask();
+  assert.deepEqual([asks[0].body.items, asks[0].body.keep], [[A.id], [2]]);
+  assert.equal(session.addMany([{ id: a }], { swap: true }), true);
+  assert.deepEqual([session.items, session.picked], [[a, b], []]);
+});
+
+test('without a swap, the copy of a shared item that is in is not added', () => {
+  const { session } = opened(refRow(1, A.name), refRow(2, B.name));
+  const [a, b] = session.items;
+  session.remove(b);
+  assert.deepEqual([session.shares(A), session.shares(B)], [true, false]);
+  assert.equal(session.addMany([A, B, C]), true);
+  assert.deepEqual([session.items, session.kept.get(a).in], [[a, B.id, C.id], true]);
+  assert.equal(session.addMany([A]), false);
+});
+
+test('a plugin never swaps: the server decides', () => {
+  const { session, asks } = opened({ row: 1, kind: 'plugin', name: 'zeta', fields: { kind: 'plugin', name: 'zeta', repo: 'o/zeta' } });
   const [item] = session.items;
-  const both = () => docAnswer('kept', { kept: [{ ...refRow(1, A.name), at: 1 }], excluded: [left(A, 'Another item here has this name')] });
-  // Added over it, taken out, added again: the shared item is as it was each time.
-  for (let round = 0; round < 2; round++) {
-    assert.equal(session.addMany([A]), true);
-    session.ask();
-    assert.deepEqual([asks.at(-1).body.items, asks.at(-1).body.base, asks.at(-1).body.keep], [[A.id], 'BASE', [1]]);
-    await answer(both());
-    assert.deepEqual([session.kit, session.items], ['kept', [item, A.id]]);
-    assert.deepEqual(session.kept.get(item), { ...refRow(1, A.name), in: true });
-    it.moved = 0;
-    session.remove(A.id);
-    assert.equal(it.moved, 1);
-    assert.deepEqual(session.items, [item]);
-  }
-  assert.equal(asks.length, 2);
-  // Only the person's own press puts this computer's copy in its place, and another gives it back.
+  const plugin = { id: 'p', kind: 'plugin', name: 'zeta', plugin: 'zeta@market', market: 'github.com/o/zeta' };
+  assert.equal(session.shares(plugin), false);
+  session.addMany([plugin], { swap: true });
+  assert.deepEqual(session.items, [item, 'p']);
+  // The shared one out and in again by its plus: the pick stays.
   session.remove(item);
-  session.addMany([A]);
+  session.addMany([{ id: item }], { swap: true });
   session.ask();
-  assert.deepEqual([asks.at(-1).body.items, 'keep' in asks.at(-1).body], [[A.id], false]);
-  session.remove(A.id);
-  assert.deepEqual([session.items, session.kept.get(item).in], [[], false]);
-  assert.equal(session.addMany([{ id: item }]), true);
+  assert.deepEqual([session.items, asks[0].body.keep, asks[0].body.items], [[item, 'p'], [1], ['p']]);
+});
+
+test('a swap needs no room in a full Kit', () => {
+  const { session } = opened(refRow(1, A.name));
+  const [item] = session.items;
+  session.addMany(Array.from({ length: 49 }, (_, n) => pick(100 + n)));
+  assert.equal(session.addMany([A], { swap: true }), true);
+  assert.equal(session.items.length, 50);
+});
+
+test('a pick that goes back to its shared form takes out another pick of the same skill', async () => {
+  const { session, asks, answer } = await sharedPair();
+  session.addMany([{ ...B, id: 'another-copy' }]);
   session.ask();
-  assert.deepEqual([asks.at(-1).body.items, asks.at(-1).body.keep], [[], [1]]);
+  await answer(docAnswer('A', { shared: [asRef(A, 1)], excluded: [left(B), left({ id: 'another-copy' })] }));
+  assert.deepEqual([asks[1].body.items, asks[1].body.keep], [[A.id], [2]]);
 });
 
 test('after settle each item has the row of the new text', async () => {

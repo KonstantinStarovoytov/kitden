@@ -131,6 +131,9 @@ export function shareItems(map, client) {
   return out;
 }
 
+// Whether two items ({ kind, name }) are the same skill: one name, in any case.
+export const sameSkill = (item, one) => item.kind === "skill" && one.kind === "skill" && item.name.toLowerCase() === one.name.toLowerCase();
+
 // A kept row's item: its base and its row there. So an id from an earlier base finds nothing.
 const keptItem = (base, row) => `kept:${base}:${row}`;
 let bases = 0; // the bases taken on this page, across Kits
@@ -169,6 +172,9 @@ export function shareState(answer, base = 0) {
 // files, off on each new Kit) only while it is on. A switch drops the document, and so does a rename
 // when the file can hold the name.
 //
+// A kept skill and this computer's copy of it are never both in. The person's press on one of them
+// takes the other out (`swap`); an add of many leaves the kept one in.
+//
 // A pick that was shared has a stored row, `{ row, files, data }`: its row in the base, whether it went
 // as files, and that row's content. It goes back to that row, as a kept item, when a current answer
 // leaves it out or has it in the other form, and when Include files goes off. The file is then asked
@@ -178,7 +184,7 @@ export function shareState(answer, base = 0) {
 export function shareSession({ show, rows = () => {}, post = postJson }) {
   let project = "";
   let client = "";
-  const picked = new Map(); // id -> { serial, stored: a stored row or null }, in the order added
+  const picked = new Map(); // id -> { serial, stored: a stored row or null, item: the { id, kind, name } added }, in the order added
   const chosen = new Map();
   let base = null; // { n, text }
   let kept = new Map(); // item -> { row, kind, name, fields?, files?, blocked?, why?, in }
@@ -212,6 +218,15 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
     chosen.delete(id);
     refused.delete(id);
   };
+  const takeOut = (item) => {
+    if (picked.has(item)) return unpick(item);
+    const { why, ...row } = kept.get(item);
+    kept.set(item, { ...row, in: false });
+    refused.delete(item);
+  };
+  // The picks that are the same skill as `one`.
+  const samePicks = (one) => [...picked].filter(([, { item }]) => sameSkill(item, one)).map(([id]) => id);
+  const sameKept = (one) => keptIn().filter(([, row]) => sameSkill(row, one)).map(([item]) => item);
   // The person changed the items. A pick may stand where a kept item had its place, or leave it.
   const changed = () => {
     turn += 1;
@@ -234,7 +249,7 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
     turn += 1;
     last = null;
   };
-  // The shared picks `back` ([id, why]) are kept items from now on.
+  // The shared picks `back` ([id, why]) are kept items from now on. Another pick of the same skill goes.
   const goBack = (back) => {
     const moved = new Map();
     for (const [id, why] of back) {
@@ -242,6 +257,13 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
       unpick(id);
       moved.set(id, keptItem(base.n, row));
       kept.set(keptItem(base.n, row), { ...data, ...(why ? { why } : {}), in: true });
+    }
+    // For a press on its old row it is the kept one now: the press never adds it again.
+    for (const item of [...moved.values()]) {
+      for (const id of samePicks(kept.get(item))) {
+        unpick(id);
+        moved.set(id, item);
+      }
     }
     if (back.length) rows(moved);
   };
@@ -300,15 +322,19 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
       empty();
       ({ project, client } = next);
     },
-    // Add the items (`{ id }`) not in yet, in order, all or none: none when the Kit would
-    // pass KIT_ITEMS. A kept item that was taken out goes back in. True when some were added.
-    addMany(list) {
+    // Add the items (`{ id, kind, name }`; a kept one by its id alone) not in yet, in order, all or
+    // none: none when the Kit would pass KIT_ITEMS. A kept item that was taken out goes back in. With
+    // `swap`, what is in and is the same skill goes out; without it, the copy of a kept item that is in
+    // is not added. True when some were added.
+    addMany(list, { swap = false } = {}) {
       const known = ({ id }) => !id.startsWith("kept:") || kept.has(id);
-      const fresh = new Set(list.filter((item) => known(item) && !isIn(item.id)).map(({ id }) => id));
-      if (frozen || !fresh.size || items().length + fresh.size > KIT_ITEMS) return false;
-      for (const id of fresh) {
+      const fresh = new Map(list.filter((item) => known(item) && !isIn(item.id) && (swap || !sameKept(item).length)).map((item) => [item.id, item]));
+      const out = new Set(swap ? [...fresh].flatMap(([id, item]) => [...sameKept(kept.get(id) || item), ...samePicks(kept.get(id) || item)]) : []);
+      if (frozen || !fresh.size || items().length - out.size + fresh.size > KIT_ITEMS) return false;
+      out.forEach(takeOut);
+      for (const [id, item] of fresh) {
         if (kept.has(id)) kept.set(id, { ...kept.get(id), in: true });
-        else picked.set(id, { serial: ++serials, stored: null });
+        else picked.set(id, { serial: ++serials, stored: null, item });
       }
       changed();
       return true;
@@ -316,12 +342,7 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
     // Take an item out. A kept one can be put back until the next base. True when it was in.
     remove(item) {
       if (frozen || !isIn(item)) return false;
-      if (picked.has(item)) unpick(item);
-      else {
-        const { why, ...row } = kept.get(item);
-        kept.set(item, { ...row, in: false });
-        refused.delete(item);
-      }
+      takeOut(item);
       changed();
       return true;
     },
@@ -332,6 +353,8 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
       changed();
       return true;
     },
+    // Whether a kept item that is in is the same skill as `item`.
+    shares: (item) => sameKept(item).length > 0,
     // The picks alone, as they are sent.
     get picked() {
       return picks();

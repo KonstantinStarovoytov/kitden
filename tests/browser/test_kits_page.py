@@ -3740,33 +3740,6 @@ def test_details_of_a_pick_that_goes_back_give_the_focus_to_its_row(browser, lin
         expect(key(page, "kits:more:kept:skill:lint")).to_be_focused()
 
 
-FOCUS_LOG = """() => {
-  window.focused = [];
-  const add = ({ target }) => window.focused.push(target.dataset.focus || target.tagName);
-  document.addEventListener("focusin", add);
-}"""
-
-
-def test_a_kept_item_beside_a_new_pick_moves_the_focus_once(tab, sender):
-    """Its old row still stands, for this computer's copy: the focus never goes there. The pick
-    comes through the session: no press adds it while the kept item is on that row (a press there
-    takes the kept one out, and the group's button and Select all pass that row by)."""
-    kept_kit(tab, "lint")
-    here = tab.locator('#main [data-focus^="kits:row:other:"][aria-pressed="true"]')
-    here.focus()
-    tab.evaluate(FOCUS_LOG)
-    # This computer's lint too: the kept one stands apart.
-    tab.evaluate(
-        """async () => {
-          const id = madeKit.drawn.flatMap((g) => g.rows).find((r) => r.name === "lint").id;
-          madeKit.session.addMany([{ id, kind: "skill", name: "lint" }]);
-        }"""
-    )
-    apart = "kits:row:kept:skill:lint"
-    expect(key(tab, apart)).to_be_focused()
-    assert tab.evaluate("window.focused") == [apart]
-
-
 @pytest.mark.parametrize("part", ["row", "more", "let go beside"])
 def test_a_mouse_held_through_a_read_keeps_the_focus(tab, sender, part):
     kept_kit(tab, "lint")
@@ -3789,25 +3762,6 @@ def test_a_mouse_held_through_a_read_keeps_the_focus(tab, sender, part):
     else:
         panel(tab).get_by_role("button", name="Close").click()
         expect(key(tab, "kits:more:kept:skill:lint")).to_be_focused()
-
-
-def test_a_groups_button_with_nothing_left_gives_the_focus_to_the_way_back(tab):
-    """Every skill of the group is kept, and this computer's lint is picked beside its own."""
-    open_site(tab)
-    key(tab, "kits:new").click()
-    skills = tab.locator('#main [data-focus^="kits:row:other:"] > .cut').all_text_contents()
-    kept_kit(tab, *skills)
-    # The kept item out, this computer's copy in, and the kept item in again.
-    press(tab, add(tab, "lint"))
-    press(tab, add(tab, "lint"))
-    kept = key(tab, "kits:row:kept:skill:lint")
-    press(tab, kept)
-    expect(kept).to_have_attribute("aria-pressed", "true")
-    group = key(tab, "kits:group:other")
-    press(tab, group)
-    expect(kept).to_have_count(0)
-    expect(group).to_be_hidden()
-    expect(key(tab, "kits:back")).to_be_focused()
 
 
 def test_a_held_row_taken_out_keeps_the_focus_after_a_read(tab, sender):

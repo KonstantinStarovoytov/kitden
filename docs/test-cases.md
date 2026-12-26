@@ -1801,7 +1801,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-248 cases with a test · 1 with no test yet.
+246 cases with a test · 1 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -3259,18 +3259,6 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>K248. A kept item beside a new pick moves the focus once</summary>
-
-**Why:** a screen reader would first say the wrong item<br>
-**Test:** `test_kits_page.py::test_a_kept_item_beside_a_new_pick_moves_the_focus_once`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as K215, the focus on lint's cell. This computer's lint goes in too (by the test: no press does it) | The focus goes to the kept lint under "Kept from this Kit", and nowhere else on its way |
-
-</details>
-<details>
 <summary>K249. A mouse held through a read keeps the focus</summary>
 
 **Why:** the focus would be lost<br>
@@ -3282,18 +3270,6 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as K215. Hold the mouse down on lint's cell, delete its folder and rescan from another tab; let go | lint is out; the focus is on it under "Kept from this Kit" |
 | 2 | The same, but let go beside it | lint is still in; the focus is on it there |
 | 3 | The same on its words, then **Close** | The focus is on its words there |
-
-</details>
-<details>
-<summary>K216. A group's button with nothing left gives the focus to the way back</summary>
-
-**Why:** the focus would go with the button<br>
-**Test:** `test_kits_page.py::test_a_groups_button_with_nothing_left_gives_the_focus_to_the_way_back`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as K22, every skill of **Other** kept from a shared Kit, and this computer's lint in beside the kept one. Press the button of **Other** by keys | This computer's lint is out; the button is gone; the focus is on **Kits** over the title |
 
 </details>
 <details>

@@ -296,50 +296,7 @@ test("a pressed row takes out the kept item; the next press adds this computer's
   assert.deepEqual(it.rows(), [['other:lint', true, ''], ['other:tidy', false, ''], ['kept:skill:lint', false, '']]);
   assert.ok(it.text().includes('Kept from this Kit'));
   await it.press('kits:row:kept:skill:lint');
-  assert.deepEqual(session.items, [item, 's-lint']);
-});
-
-// lint kept, and this computer's lint picked too.
-async function keptAndPicked(t) {
-  const it = await keptKit(t, [packed(1, 'lint')]);
-  const [item] = it.kit.session.items;
-  it.kit.session.addMany([{ id: 's-lint' }]);
-  await it.settle();
-  return { it, item, session: it.kit.session };
-}
-const BOTH = [['other:lint', true, ''], ['other:tidy', false, ''], ['kept:skill:lint', true, KEPT]];
-
-test('a kept item whose row holds a left-out pick, also through a hidden copy, stands apart, and each plus takes out its own', async (t) => {
-  const { it, item, session } = await keptAndPicked(t);
-  assert.deepEqual(it.rows(), BOTH);
-  // Another copy of lint loads now and hides the picked one.
-  it.answers['/api/library-map'].groups[0].items[0] = { ...it.answers['/api/library-map'].groups[0].items[0], items: { claude_code: ['s-new'] }, kit: { claude_code: { id: 's-new' } } };
-  await reload();
-  await it.settle();
-  assert.deepEqual(it.rows(), BOTH);
-  await it.press('kits:row:kept:skill:lint');
-  assert.deepEqual(session.items, ['s-lint']);
-  await it.press('kits:row:kept:skill:lint');
-  await it.press('kits:row:other:lint');
   assert.deepEqual(session.items, [item]);
-});
-
-test('the pick taken out first: the kept item moves to the row, and its next plus takes it out', async (t) => {
-  const { it, item, session } = await keptAndPicked(t);
-  await it.press('kits:row:other:lint');
-  assert.deepEqual([session.items, it.rows()], [[item], [['other:lint', true, KEPT], ['other:tidy', false, '']]]);
-  await it.press('kits:row:other:lint');
-  assert.deepEqual(session.items, []);
-});
-
-test("the kept item taken out first: the pick stays, and the kept one's plus puts it back", async (t) => {
-  const { it, item, session } = await keptAndPicked(t);
-  await it.press('kits:row:kept:skill:lint');
-  assert.deepEqual([session.items, it.rows().at(-1)], [['s-lint'], ['kept:skill:lint', false, '']]);
-  // No left cell says which item it is: its own shows the name.
-  assert.deepEqual(['kept:skill:lint', 'other:lint'].map((row) => it.find(`kits:row:${row}`).classList.contains('kit-kept')), [true, false]);
-  await it.press('kits:row:kept:skill:lint');
-  assert.deepEqual([session.items, it.rows()], [[item, 's-lint'], BOTH]);
 });
 
 test('Clear local picks while there are kept items', async (t) => {
@@ -355,6 +312,29 @@ test('Clear local picks while there are kept items', async (t) => {
   for (const item of kept) session.remove(item);
   await it.press('kits:all');
   assert.deepEqual([session.items, it.find('kits:all').textContent], [['s-lint', 's-tidy'], 'Clear selection']);
+});
+
+// Another skill of this computer named lint.
+async function secondLint(it) {
+  for (const path of ['/api/library-list', '/api/library-map']) {
+    const { items } = it.answers[path].groups[0];
+    items.push({ ...items[0], id: 'lint-2', items: { claude_code: ['s-lint-2'] }, kit: { claude_code: { id: 's-lint-2' } } });
+  }
+  await reload();
+  await it.settle();
+}
+
+test('Select all passes by two local skills with the name of a kept item', async (t) => {
+  const it = await keptKit(t, [packed(1, 'lint')]);
+  const { session } = it.kit;
+  const [item] = session.items;
+  await secondLint(it);
+  assert.deepEqual(it.rows().map(([key]) => key), ['other:lint', 'other:tidy', 'other:lint-2', 'kept:skill:lint']);
+  await it.press('kits:all');
+  assert.deepEqual([session.items, it.find('kits:all').textContent], [[item, 's-tidy'], 'Clear local picks']);
+  // A press on one row swaps.
+  await it.press('kits:row:other:lint-2');
+  assert.deepEqual(session.items, ['s-tidy', 's-lint-2']);
 });
 
 test('a group with kept items alone has no button, nor has the foot Select all', async (t) => {
@@ -555,6 +535,45 @@ async function lintShared(t) {
   it.words = () => it.rows().find(([key]) => key.endsWith(':lint')).toSpliced(1, 1);
   return it;
 }
+test('a group press and Select all over rows of before leave the shared item in', async (t) => {
+  for (const key of ['kits:group:other', 'kits:all']) {
+    await t.test(key, async (t) => {
+      const it = await lintShared(t);
+      const { session } = it.kit;
+      it.left('May hold a secret');
+      heard.pointerdown({ button: 0 }); // no draw until the release
+      await session.ask();
+      it.left('');
+      const [item] = session.items;
+      assert.deepEqual([session.kept.get(item).in, it.find('kits:row:kept:skill:lint')], [true, undefined]);
+      await it.press(key);
+      assert.deepEqual(session.items, [item, 's-tidy']);
+      heard.pointerup({});
+      await it.settle();
+      await session.ask();
+      const [, body] = it.sent.findLast(([path]) => path === '/api/kits/export');
+      assert.deepEqual([body.keep, body.items], [[1], ['s-tidy']]);
+    });
+  }
+});
+
+test('a press that takes out another copy of a pick that went back meanwhile never adds it', async (t) => {
+  const it = await lintShared(t);
+  const { session } = it.kit;
+  await secondLint(it);
+  await it.press('kits:row:other:tidy');
+  await it.press('kits:group:other');
+  assert.deepEqual(session.items, ['s-lint', 's-tidy', 's-lint-2']);
+  it.left('May hold a secret');
+  heard.pointerdown({ button: 0 }); // no draw until the release
+  await session.ask();
+  assert.deepEqual(session.items.slice(1), ['s-tidy']);
+  await it.press('kits:row:other:lint-2');
+  assert.deepEqual(session.items, ['s-tidy']);
+  heard.pointerup({});
+  await it.settle();
+});
+
 const GONE = 'Not in this project and client';
 
 test('the reason of a skill that was away goes when it is back on its row, also when that is read on the shelf', async (t) => {

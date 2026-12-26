@@ -6,7 +6,8 @@
 // (kit-saved.js). A picked row's words open its Details
 // (kits-details.js); one left out because its source is unknown has Choose a public copy… too.
 // An item kept as it was shared stands on the row of its name, or under Kept from this Kit
-// (kit-build.js placeKept); a press on it takes out that item only.
+// (kit-build.js placeKept). It and this computer's copy of the same skill are never both in: a press
+// on one row swaps them, a group's button and Select all leave the kept one in.
 //
 // The page (kits-page.js) owns the Kit and gives it here:
 // `kit`: { client, session (kit-share.js shareSession), saver
@@ -571,12 +572,14 @@ function bodyNodes(kit) {
     const { id, kind, name } = row;
     const picks = rowPicks(nowRow(kit, row), session.items);
     if (picks.length) for (const pick of picks) session.remove(pick);
-    else if (!session.addMany([{ id, kind, name }])) return refuse(fullWords(session.items) || "");
+    else if (!session.addMany([{ id, kind, name }], { swap: true })) return refuse(fullWords(session.items) || "");
     return askAgain(kit);
   };
+  // The rows a press on all of `rows` is for, as the Kit is now: no copy of a kept item that is in.
+  const bulkOf = (rows) => rows.filter((row) => !session.shares(row)).map((row) => nowRow(kit, row));
   const many = (rows) => {
     if (kit.saver.paused) return undefined;
-    const { add, remove, room } = bulkPress(rows.map((row) => nowRow(kit, row)), session.items);
+    const { add, remove, room } = bulkPress(bulkOf(rows), session.items);
     if (room) return refuse(room);
     if (add.length) session.addMany(add);
     for (const id of remove) session.remove(id);
@@ -607,9 +610,9 @@ function bodyNodes(kit) {
     };
     chooseCopy(kit, { id, kind: row.kind, name: row.name }, { choose, stands, closed });
   };
-  const canBulk = (rows) => bulkRows(rows.map((row) => nowRow(kit, row)), [...shown]).length > 0;
+  const canBulk = (rows) => bulkRows(bulkOf(rows), [...shown]).length > 0;
   const allIn = (rows) => {
-    const { add, room } = bulkPress(rows.map((row) => nowRow(kit, row)), [...shown]);
+    const { add, room } = bulkPress(bulkOf(rows), [...shown]);
     return !add.length && !room;
   };
 
