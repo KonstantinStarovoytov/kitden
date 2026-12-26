@@ -2719,7 +2719,7 @@ def create_app(
 
     async def kit_export(request: Request) -> JSONResponse:
         fields = {"project", "client", "items", "chosen", "download", "with_files", "name"}
-        given = await _kit_request(request, KIT_EXPORT_BODY, fields | {"base", "keep"})
+        given = await _kit_request(request, KIT_EXPORT_BODY, fields | {"base", "keep", "as_files"})
         if isinstance(given, JSONResponse):
             return given
         inventory = state.inventory
@@ -2727,6 +2727,7 @@ def create_app(
         download = given.get("download", False)
         # `name` goes in the file only when the file holds files.
         with_files, name = given.get("with_files", False), given.get("name", "")
+        as_files = given.get("as_files", [])  # the skills to send as files, whatever `with_files`
         # `keep`: the rows of `base`, an earlier Kit's text, that stay as they are there.
         base, keep = given.get("base"), given.get("keep", [])
         if ("base" in given or "keep" in given) and (
@@ -2745,6 +2746,8 @@ def create_app(
             or not set(chosen) <= set(items)
             or not isinstance(download, bool)
             or not isinstance(with_files, bool)
+            or not _ids(as_files, ITEM_ID)
+            or not set(as_files) <= set(items)
             or not isinstance(name, str)
             or (name != "" and name_problem(name) is not None)
         ):
@@ -2782,6 +2785,7 @@ def create_app(
                 files=with_files,
                 name=name,
                 kept=[row for row, _ in kept],
+                as_files=as_files,
             )
         except ValueError as error:  # the place went away meanwhile: a fixed text
             return _error(str(error), 409)
