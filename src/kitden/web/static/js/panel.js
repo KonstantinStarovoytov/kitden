@@ -252,6 +252,11 @@ function rememberOpener() {
   openerKeys = [named, row].filter(Boolean).map(focusKey);
 }
 
+// A redraw gave what opened the panel another data-focus key.
+export function openerMoved(was, now) {
+  openerKeys = openerKeys.map((key) => (key === was ? now : key));
+}
+
 // Put content in the panel and slide it in. Keyboard opens are instant. New content belongs to
 // the project picked now: Details drawn again after an Apply is for the project picked during it.
 // A panel the person opens wins over an arrival still waiting for its page (store.js).

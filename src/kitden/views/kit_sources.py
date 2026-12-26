@@ -32,18 +32,21 @@ from kitden.kit_files import (
     MAX_FILES,
     PackageFile,
     PackageSkill,
+    Row,
     clean_name,
     declared_name,
     export_package,
+    identity,
     name_problem,
     package_file,
     path_ok,
     skill_problem,
     uses_outside,
 )
+from kitden.kit_files import MAY_HOLD_SECRET as FILES_SECRET
+from kitden.kit_files import USES_OUTSIDE as FILES_OUTSIDE
 from kitden.kits import (
     COMMIT,
-    MAX_ITEMS,
     MAX_PATH_PARTS,
     Check,
     Kit,
@@ -54,7 +57,6 @@ from kitden.kits import (
     KitSkill,
     LocalScope,
     LocalSkill,
-    _identity,
     _name_ok,
     export_kit,
 )
@@ -110,9 +112,7 @@ FILES_LINKED = "Linked skills do not travel yet"
 FILES_KIND = "Has a file that cannot travel"
 FILES_LINK = "Has a link or a special file"
 FILES_MORE = "Holds more than one skill or a plugin"
-FILES_OUTSIDE = "Uses files outside its folder"
 FILES_NAME = "Its SKILL.md name is unclear"
-FILES_SECRET = "May hold a secret"  # noqa: S105 - words, not a password
 FILES_TOO_MANY = "Too many files for one Kit"
 FILES_TOO_LARGE = "Too large for one Kit"
 FILES_UNREAD = "Its files could not be read"
@@ -162,6 +162,7 @@ class Shareable:
     candidates: tuple[Candidate, ...]
     excluded: tuple[Exclusion, ...]
     packed: tuple[Packed, ...] = ()
+    text: str | None = None  # the file these make; None when there is none
 
 
 # The Kit compared, for an add made from it (Discovery.kit_record): its skill rows, the client
@@ -710,48 +711,13 @@ def _not_own(item: Item, client: str) -> str | None:
     return FILES_LINKED if linked else FILES_NOT_OWN
 
 
-def _with_files(
-    found: Shareable, here: Mapping[str, Item], client: str, name: str, adapters: Mapping
-) -> Shareable:
-    """Pack the left-out own skills that may travel as files, in selection order. A skill goes
-    whole or not at all, and only when the whole document still fits."""
-    refs = [c.ref for c in found.candidates]
+def _document(refs: Sequence[KitItem], skills: Sequence[PackageSkill], name: str) -> str | None:
+    """The Kit file that holds these, or None when there are none or it breaks a limit."""
     try:
-        kit_text = export_kit(refs) if refs else None
-    except KitError:  # these references cannot be written together: the answer says so
-        return found
-    taken = {_identity(ref)[1] for ref in refs if isinstance(ref, KitSkill)}
-    packed: list[Packed] = []
-    excluded: list[Exclusion] = []
-    files = size = 0
-    for left in found.excluded:
-        item = here.get(left.item)
-        if item is None or item.kind is not ItemKind.SKILL or left.reason not in FILE_READY:
-            excluded.append(left)
-            continue
-        if reason := _not_own(item, client):
-            excluded.append(Exclusion(left.item, reason))
-            continue
-        if item.name.lower() in taken:
-            excluded.append(Exclusion(left.item, REPEATED))
-            continue
-        if len(refs) + len(packed) >= MAX_ITEMS:
-            excluded.append(Exclusion(left.item, FILES_TOO_MANY))
-            continue
-        skill = _own_skill(item, _roots(adapters, item), MAX_FILES - files, MAX_BYTES - size)
-        if isinstance(skill, str):
-            excluded.append(Exclusion(left.item, skill))
-            continue
-        try:
-            text = export_package(kit_text, [*(p.skill for p in packed), skill], name)
-        except KitError:  # past 2 MiB: the counts are checked above
-            excluded.append(Exclusion(left.item, FILES_TOO_LARGE))
-            continue
-        packed.append(Packed(left.item, skill))
-        taken.add(skill.name.lower())
-        files += len(skill.files)
-        size = len(text.encode())
-    return Shareable(found.candidates, tuple(excluded), tuple(packed))
+        kit = export_kit(refs) if refs else None
+        return export_package(kit, skills, name) if skills else kit
+    except KitError:
+        return None
 
 
 def share_candidates(
@@ -766,30 +732,49 @@ def share_candidates(
     fetch: Fetch | None = None,
     files: bool = False,
     name: str = "",
+    kept: Sequence[Row] = (),
 ) -> Shareable:
     """The public references the selected items (inventory ids) may be shared as, and why each
     other one is left out. `chosen` maps an item id to a catalog result id the sender picked.
     `fetch` downloads a picked skill's public copy that is not on this computer yet; pass it
     only when the sender agreed. With `files`, an own skill with no public reference is packed
     as files, for a Kit named `name`. Raises ValueError when the project or client cannot be
-    used, or the name is not valid. Only the selected items of this project and client are read."""
+    used, or the name is not valid. Only the selected items of this project and client are read.
+
+    `kept` holds rows of an earlier Kit file. They go in first, as they are, and a local skill
+    with the name of one is never read. When they alone do not fit, no item is looked at: there
+    is no text and no reason. Then each selected item goes in, in the order given, when the
+    whole file with it still fits and nothing in it is the same item."""
     problem = place_problem(inventory, project, client)
     if problem is not None:
         raise ValueError(problem)
     if name and name_problem(name):
         raise ValueError("The Kit's name is not valid.")
+    name = clean_name(name)
+    refs: list[KitItem] = [row for row in kept if not isinstance(row, PackageSkill)]
+    skills = [row for row in kept if isinstance(row, PackageSkill)]
+    text = _document(refs, skills, name)
+    if kept and text is None:
+        return Shareable((), ())
+    seen = {identity(row) for row in kept}
+
+    def repeated(item: Item) -> bool:
+        return item.kind is ItemKind.SKILL and ("skill", item.name.lower()) in seen
+
     chosen = chosen or {}
     loads, hidden = _place_items(inventory, project, client)
     here = {i.id: i for i in loads}
     hidden_ids = {i.id for i in hidden} - set(here)
     wanted = [here[i] for i in dict.fromkeys(selected) if i in here]
     folders = {
-        _real(f) for i in wanted if i.kind is ItemKind.SKILL and (f := _folder(i)) is not None
+        _real(f)
+        for i in wanted
+        if i.kind is ItemKind.SKILL and not repeated(i) and (f := _folder(i)) is not None
     }
     origins = recorded_origins(discovery, changes, folders)
     candidates: list[Candidate] = []
     excluded: list[Exclusion] = []
-    seen: set[tuple] = set()
+    packed: list[Packed] = []
     for key in dict.fromkeys(selected):
         item = here.get(key)
         pick = chosen.get(key)
@@ -797,6 +782,8 @@ def share_candidates(
             result: Candidate | Exclusion = Exclusion(key, SHADOWED)
         elif item is None:
             result = Exclusion(key, NOT_HERE)
+        elif repeated(item):  # before anything of it is read
+            result = Exclusion(key, REPEATED)
         elif item.kind is ItemKind.SKILL:
             result = _skill(discovery, origins, item, pick, fetch)
         elif item.kind is ItemKind.PLUGIN:
@@ -807,16 +794,38 @@ def share_candidates(
             result = _server(discovery, item, pick) if pick else Exclusion(key, NO_REFERENCE)
         else:
             result = Exclusion(key, NOT_SHARED)
-        if isinstance(result, Candidate) and _identity(result.ref) in seen:
-            result = Exclusion(key, REPEATED)
-        elif isinstance(result, Candidate):
-            seen.add(_identity(result.ref))
+        made: KitItem | PackageSkill | str
+        if isinstance(result, Candidate):
+            made = result.ref
+        elif files and item and item.kind is ItemKind.SKILL and result.reason in FILE_READY:
+            # Whole or not at all, and read only as far as there is room.
+            room_files = MAX_FILES - sum(len(skill.files) for skill in skills)
+            room_bytes = MAX_BYTES - len((text or "").encode())
+            made = _not_own(item, client) or _own_skill(
+                item, _roots(adapters or {}, item), room_files, room_bytes
+            )
+        else:
+            made = result.reason
+        if isinstance(made, str):
+            excluded.append(Exclusion(key, made))
+            continue
+        if identity(made) in seen:  # a plugin or a server: its name here may be another one
+            excluded.append(Exclusion(key, REPEATED))
+            continue
+        with_it = (
+            (refs, [*skills, made]) if isinstance(made, PackageSkill) else ([*refs, made], skills)
+        )
+        larger = _document(*with_it, name)
+        if larger is None:
+            excluded.append(Exclusion(key, FILES_TOO_LARGE))
+            continue
+        (refs, skills), text = with_it, larger
+        seen.add(identity(made))
         if isinstance(result, Candidate):
             candidates.append(result)
-        else:
-            excluded.append(result)
-    found = Shareable(tuple(candidates), tuple(excluded))
-    return _with_files(found, here, client, clean_name(name), adapters or {}) if files else found
+        elif isinstance(made, PackageSkill):
+            packed.append(Packed(key, made))
+    return Shareable(tuple(candidates), tuple(excluded), tuple(packed), text)
 
 
 def _complete(inventory, client: str, items: list[Item], project: str, homes: list[Path]) -> bool:

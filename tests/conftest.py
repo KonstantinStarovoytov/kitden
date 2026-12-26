@@ -175,6 +175,22 @@ def kit_link_guard(monkeypatch):
         pytest.fail(f"a test reached the real Kit link fetch: {reached}")
 
 
+@pytest.fixture(autouse=True)
+def fake_github_guard():
+    """A crash of the fake `gh` (tests/fake_gist.py) fails the test: Kitden reads it as any
+    failure of `gh`, so the test could pass for the wrong reason."""
+    yield from guarded_fake_github()
+
+
+def guarded_fake_github():
+    """When it resumes after the test, it fails the test if a fake `gh` crashed in it."""
+    from tests.fake_gist import FakeGitHub
+
+    yield
+    if crashes := FakeGitHub.crashes():
+        pytest.fail("the fake gh crashed:\n" + "\n".join(crashes))
+
+
 def guarded_lookups(monkeypatch):
     """Addresses and localhost resolve as usual, other names from `NameLookups`, which it
     yields; a connection outside this computer is refused, and when it resumes after the test

@@ -13,13 +13,13 @@ import os
 import re
 import unicodedata
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
 from pathlib import PurePosixPath
 from typing import Any, Literal
 
 from kitden import kits
 from kitden.clients.base import name_in_text
-from kitden.kits import Kit, KitError, KitRow, KitSkill, LocalScope
+from kitden.kits import Kit, KitError, KitItem, KitRow, KitServer, KitSkill, LocalScope
 from kitden.redact import likely_secret
 from kitden.views.skills import KEY_LINE, PATH_UP, front_matter_text
 from kitden.views.words import KIT_REASON, KIT_STATUS
@@ -37,6 +37,9 @@ FILE_FIELDS = ("path", "size", "sha256", "text")
 HIDDEN = frozenset([*range(0x202A, 0x202F), *range(0x2066, 0x206A), 0x200E, 0x200F, 0x061C, 0xFEFF])
 # Control, line break, lone surrogate, private use and unassigned characters.
 NOT_IN_NAME = ("Cc", "Zl", "Zp", "Cs", "Co", "Cn")
+# Why a row may not leave this computer.
+MAY_HOLD_SECRET = "May hold a secret"  # noqa: S105 - words, not a password
+USES_OUTSIDE = "Uses files outside its folder"
 
 
 @dataclass(frozen=True)
@@ -67,6 +70,23 @@ class KitDocument:
     @property
     def package(self) -> bool:
         return bool(self.skills)
+
+
+Row = KitItem | PackageSkill
+
+
+def rows_of(doc: KitDocument) -> tuple[Row, ...]:
+    """Every row in the file's order: references, then skills with files. Row n is index n - 1."""
+    return (*(doc.kit.items if doc.kit else ()), *doc.skills)
+
+
+def identity(row: Row) -> tuple[str, ...]:
+    """What makes two rows the same item: a skill is one, as a reference or as files."""
+    return ("skill", row.name.lower()) if isinstance(row, PackageSkill) else kits._identity(row)
+
+
+def row_name(row: Row) -> str:
+    return row.registry if isinstance(row, KitServer) else row.name
 
 
 # --- Small rules ----------------------------------------------------------------------------
@@ -231,6 +251,20 @@ def uses_outside(skill: PackageSkill) -> bool:
             if resolved != root and not resolved.startswith(root + "/"):
                 return True
     return False
+
+
+def row_problem(row: Row) -> str | None:
+    """Why a row may not leave this computer; None when it may. The secret check is a guess, on
+    each field of a reference, and on a skill's name and each file's path and text (a `.json`
+    file key by key)."""
+    if not isinstance(row, PackageSkill):
+        return MAY_HOLD_SECRET if any(likely_secret(value) for value in astuple(row)) else None
+    if likely_secret(row.name) or any(
+        likely_secret(f.path) or likely_secret(f.text, f.path.lower().endswith(".json"))
+        for f in row.files
+    ):
+        return MAY_HOLD_SECRET
+    return USES_OUTSIDE if uses_outside(row) else None
 
 
 def files_digest(files: Sequence[PackageFile]) -> str:

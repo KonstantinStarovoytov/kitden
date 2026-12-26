@@ -10,9 +10,19 @@
 //   marketplace comes from ("github.com/owner/repo"), each null when not known.
 // Group = { id: string, label: string, rows: Row[] }: `id` is "plugins", a task id or "other".
 // Item = { id: string, kind: "plugin"|"skill", name: string }
+// A kept item (kit-share.js shareSession `kept`) goes in as it was shared. It is never this computer's
+// copy: it stands beside a row of the same name (`copies`), or in a last group of its own (placeKept).
 import { FILES_IN, fileCount, KIT_ITEMS, LEFT_OUT, PUBLIC_SOURCE, shareItems } from "./kit-share.js";
 import { KIT_WHY, kitRows, roomWords } from "./kit-draft.js";
 import { TASKS } from "./words.js";
+
+export const KEPT = "Kept as shared";
+export const KEPT_HERE = "Kept from this Kit";
+// What /api/kits/compare says of this computer's copy (`key`), beside a kept item's words.
+export const differsWords = (key) => ({ edits: "Local copy differs", yours: "Local copy differs", source: "Different local source" })[key] || "";
+
+// Whether `item` (an id of the session's items) is a kept one.
+export const isKept = (item) => Boolean(item) && item.startsWith("kept:");
 
 // `own` is in the key, not the name: two skills of one name must not share a key.
 const row = (group, id, kind, name, why, bulk, own) => ({ key: `${group}:${own}`, id, kind, name, why, bulk, own });
@@ -43,17 +53,56 @@ export function buildGroups(answer, map, client, tasksOf) {
 }
 
 // `groups` with, on each row, also the copies its entry stood for in `before` (the groups on screen):
-// the answers do not name a copy that another one hides, and a pick may be one.
+// the answers do not name a copy that another one hides, and a pick may be one. A kept item gets its
+// place anew each time (placeKept).
 export function keepCopies(groups, before) {
   const had = new Map();
   for (const { own, id, copies } of (before || []).flatMap((group) => group.rows)) {
-    had.set(own, [...(had.get(own) || []), ...(id ? [id] : []), ...copies]);
+    had.set(own, [...(had.get(own) || []), ...[id, ...copies].filter((one) => one && !isKept(one))]);
   }
   return groups.map((group) => ({ ...group, rows: group.rows.map((one) => ({ ...one, copies: [...new Set([...one.copies, ...(had.get(one.own) || [])])] })) }));
 }
 
-// The ids in `picked` that `row` holds: its own, or another copy of the same item.
-export const rowPicks = ({ id, copies = [] }, picked) => picked.filter((one) => one === id || copies.includes(one));
+// The ids in `items` that `row` holds: its own, another copy of the same item, or a kept item.
+export const rowPicks = ({ id, copies = [] }, items) => items.filter((one) => one === id || copies.includes(one));
+
+// What makes two items the same in a Kit's file (kit_files.py identity): a skill's name, a plugin's
+// repository and name, a server's name in the registry. Case does not count.
+const identity = ({ kind, name, fields }) => (kind === "plugin" ? `${fields.repo}/${name}` : name).toLowerCase();
+
+// Whether `row` is for the kept item `one`. A plugin's marketplace must be the repository, as in
+// itemFields (kits-details.js). A server has no row: no row is of its kind.
+function sameItem(row, one) {
+  if (row.kind !== one.kind) return false;
+  if (row.kind === "skill") return row.name.toLowerCase() === identity(one);
+  return Boolean(row.plugin) && row.plugin.toLowerCase().startsWith(`${one.name.toLowerCase()}@`) && row.market?.toLowerCase() === `github.com/${one.fields.repo}`.toLowerCase();
+}
+
+// The rows of `groups` for the kept item `one`: exactly one inventory id that can be picked is the same
+// item. Else none.
+export function localRows(groups, one) {
+  const same = groups.flatMap((group) => group.rows).filter((row) => row.id && !row.gone && sameItem(row, one));
+  return new Set(same.map((row) => row.id)).size === 1 ? same : [];
+}
+
+// `groups` with each item of `kept` (shareSession `kept`) in its place. One with localRows joins `copies` of the rows with that id, while they hold none of
+// `picked` (ids). Else it has a row under Kept from this Kit, also while it is out. The key names the
+// item, not its number, which changes with each new base.
+export function placeKept(groups, kept, picked) {
+  const joins = new Map(); // an inventory id -> the kept items beside it
+  const apart = [];
+  for (const [item, one] of [...kept].sort(([, a], [, b]) => a.row - b.row)) {
+    const same = localRows(groups, one);
+    if (same.length && !same.some((row) => rowPicks(row, picked).length)) {
+      joins.set(same[0].id, [...(joins.get(same[0].id) || []), item]);
+    } else apart.push({ key: `kept:${one.kind}:${identity(one)}`, id: item, kind: one.kind, name: one.name, why: null, bulk: false, copies: [] });
+  }
+  const placed = groups.map((group) => ({ ...group, rows: group.rows.map((row) => (joins.has(row.id) && !row.gone ? { ...row, copies: [...row.copies, ...joins.get(row.id)] } : row)) }));
+  return apart.length ? [...placed, { id: "kept", label: KEPT_HERE, rows: apart }] : placed;
+}
+
+// The rows a bulk press may take, with `items` (ids) in the Kit: none that holds a kept item.
+export const bulkRows = (rows, items) => rows.filter((row) => row.bulk && !rowPicks(row, items).some(isKept));
 
 // The items a bulk press on `rows` takes: each id once, however many rows hold it.
 function bulkItems(rows) {
@@ -71,27 +120,29 @@ export function shelfCards(groups, limit = KIT_ITEMS) {
   }).filter((card) => card.count);
 }
 
-// A press on all of `rows` with `picked` (ids) in the Kit: with all of them picked it removes
-// them, else it adds the rest; past the limit it adds none and says the room left. A row with
-// another copy picked is in: its own id is not added.
-export function bulkPress(rows, picked, limit = KIT_ITEMS) {
-  const held = new Set(rows.filter((row) => row.bulk).flatMap((row) => rowPicks(row, picked)));
-  const add = bulkItems(rows.filter((row) => !rowPicks(row, picked).length));
+// A press on all of `rows` with `items` (ids) in the Kit: with all of them in it removes them, else
+// it adds the rest; past the limit it adds none and says the room left. A row with another copy
+// picked is in: its own id is not added. A row with a kept item is left alone.
+export function bulkPress(rows, items, limit = KIT_ITEMS) {
+  const mine = bulkRows(rows, items);
+  const held = new Set(mine.flatMap((row) => rowPicks(row, items)));
+  const add = bulkItems(mine.filter((row) => !rowPicks(row, items).length));
   if (!add.length) return { add, remove: [...held], room: null };
-  if (picked.length + add.length > limit) return { add: [], remove: [], room: roomWords(picked.length, limit) };
+  if (items.length + add.length > limit) return { add: [], remove: [], room: roomWords(items.length, limit) };
   return { add, remove: [], room: null };
 }
 
 // What a single plus says when the Kit is full, else null.
-export const fullWords = (picked, limit = KIT_ITEMS) => (picked.length >= limit ? roomWords(picked.length, limit) : null);
+export const fullWords = (items, limit = KIT_ITEMS) => (items.length >= limit ? roomWords(items.length, limit) : null);
 
 // An answer that speaks for the Kit as it is now.
-const current = (view) => Boolean(view) && ["doc", "none"].includes(view.state) && !view.stale;
+export const current = (view) => Boolean(view) && ["doc", "none"].includes(view.state) && !view.stale;
 
-// What `view` (kit-share.js shareState) says of the row with `id`, with `picked` (ids) in the Kit.
-export function rowView(id, picked, view) {
-  const as = (state, words = "", more = {}) => ({ state, words, pick: false, download: false, unknown: false, files: [], ...more });
-  if (!picked.includes(id)) return as("out");
+const as = (state, words = "", more = {}) => ({ state, words, pick: false, download: false, unknown: false, files: [], ...more });
+
+// What `view` (kit-share.js shareState) says of the pick `id`, with `items` (ids) in the Kit.
+export function rowView(id, items, view) {
+  if (!items.includes(id)) return as("out");
   if (!current(view)) return as("in");
   const of = (list) => (list || []).find((entry) => entry.item === id);
   const shared = of(view.shared);
@@ -104,6 +155,14 @@ export function rowView(id, picked, view) {
   return as("in");
 }
 
+// The same for a kept item that is in (a row of shareSession `kept`). It needs no answer: it goes in as
+// it is, but not when it may not be sent (`blocked`). `differs`: differsWords.
+export function keptView({ files = [], why, blocked }, differs) {
+  if (blocked) return as("left", blocked, { files });
+  const more = differs || why;
+  return as("kept", more ? `${KEPT} · ${more}` : KEPT, { files });
+}
+
 // Whether a row (`now`: its rowView) has Choose a public copy… on it. Other reasons that a choice can
 // answer have it in Details only.
 export const offersCopy = (now) => now.state === "left" && now.unknown && now.pick;
@@ -113,22 +172,28 @@ export const noFile = (view) => Boolean(view && (["failed", "none"].includes(vie
 
 // The mark between a row's cells: "out" (not picked), "in" (a check), "left" (a warning) or "wait"
 // (neither). `was`: the pick's mark before. A pick that was left out, or that is in no file
-// (`none`: noFile), has no check again before an answer says that it goes.
+// (`none`: noFile), has no check again before an answer says that it goes. "kept" is for a kept item
+// with a current answer; with none it is "in", as a pick.
 export function rowMark(state, none, was) {
   if (state === "out" || state === "left") return state;
-  if (state === "in" && (none || was === "left" || was === "wait")) return "wait";
+  if (none || (state === "in" && (was === "left" || was === "wait"))) return "wait";
   return "in";
 }
 
-// The foot's count line: how many of `picked` (ids) the file holds. From a current answer only, and
-// only from one that speaks for every pick: one that refuses the whole Kit does not.
-export function buildLine(view, picked) {
-  if (!current(view) || !picked.length) return "";
-  const count = (list) => (list || []).filter((entry) => picked.includes(entry.item)).length;
-  const files = count(view.packed);
-  const included = count(view.shared) + files;
-  if (included + count(view.excluded) !== picked.length) return "";
-  return `${included} of ${picked.length} included${files ? ` · ${files} as files` : ""}`;
+// Whether the Kit's file is waited for (quietAsk). Not while a run pauses the Kit
+// (kit-saved.js `paused`): the file on screen, if there is one, stays as it is.
+export const waits = ({ quiet, saver }) => quiet.waiting && !saver.paused;
+
+// The foot's count line: how many of `items` (ids) the file holds. From a current answer only, and
+// only from one that speaks for every item: one that refuses the whole Kit does not.
+export function buildLine(view, items) {
+  if (!current(view) || !items.length) return "";
+  const count = (list) => (list || []).filter((entry) => items.includes(entry.item)).length;
+  const kept = view.state === "doc" ? view.kept || [] : [];
+  const files = count(view.packed) + count(kept.filter((entry) => entry.files));
+  const included = count(view.shared) + count(view.packed) + count(kept);
+  if (included + count(view.excluded) !== items.length) return "";
+  return `${included} of ${items.length} included${files ? ` · ${files} as files` : ""}`;
 }
 
 // One `ask()` after a burst of touches. While held (the setup is being read) none runs; release

@@ -131,25 +131,38 @@ from kitden.kit_files import MAX_BYTES as PACKAGE_MAX_BYTES
 from kitden.kit_files import (
     KitDocument,
     PackageSkill,
-    clean_name,
+    Row,
     compare_files,
-    export_package,
     files_digest,
+    identity,
     name_problem,
     read_kit_document,
+    row_name,
+    row_problem,
+    rows_of,
     runs_commands,
 )
 from kitden.kit_link import (
+    DELETE_UNSURE,
+    GH_NO_ANSWER,
     GH_UNSURE,
+    GIST_ID,
     LINK_FAILED,
-    LINK_SECRET,
+    REVISION,
+    UPDATE_UNSURE,
+    Held,
+    Refused,
+    Saved,
+    delete_kit,
     fetch_package,
-    may_hold_secret,
-    share_gist,
+    name_in,
+    open_kit,
+    share_kit,
+    update_kit,
 )
 from kitden.kit_link import LinkError as KitLinkError
 from kitden.kits import MAX_ITEMS as KIT_MAX_ITEMS
-from kitden.kits import Kit, KitError, KitSkill, compare_kit, export_kit
+from kitden.kits import Kit, KitError, KitSkill, compare_kit
 from kitden.local_gateway.project import belongs_to, chat_project, project_chain, project_chains
 from kitden.local_gateway.settings import CLIENT as KITDEN
 from kitden.local_gateway.settings import (
@@ -219,6 +232,7 @@ from kitden.views.inventory import (
     keep_last_good,
 )
 from kitden.views.kit_sources import (
+    FILES_TOO_LARGE,
     NO_REFERENCE,
     NOT_DOWNLOADED,
     PICKABLE,
@@ -391,7 +405,9 @@ def _error(text: str, status: int) -> JSONResponse:
 # client; or up to 50 item ids.
 KIT_BODY = 2 * PACKAGE_MAX_BYTES + 4096
 KIT_IDS_BODY = 16 * 1024
-LINK_BODY = 4096  # a Kit link request
+# An export: the ids, and the text of an earlier Kit whose rows it keeps.
+KIT_EXPORT_BODY = KIT_BODY + KIT_IDS_BODY
+LINK_BODY = 4096  # a Kit link request, or a shared Kit's id
 ITEM_ID = re.compile(r"[0-9a-f]{16}")  # model._hash
 CATALOG_ID = re.compile(r"[0-9a-f]{24}")  # discovery.row_key
 KIT_ROWS = f"Choose 1 to {KIT_MAX_ITEMS} different rows."
@@ -423,6 +439,62 @@ def _once(pairs: list[tuple[str, Any]]) -> dict:
     if len({key for key, _ in pairs}) != len(pairs):
         raise ValueError("a repeated key")
     return dict(pairs)
+
+
+def rows_answer(doc: KitDocument) -> list[dict]:
+    """Each row of a Kit's text as the page keeps it: a reference's fields or a skill's files, and
+    why it may not leave when it may not."""
+    rows = []
+    for n, row in enumerate(rows_of(doc), 1):
+        shown: dict = {"row": n, "kind": "skill", "name": row_name(row)}
+        if isinstance(row, PackageSkill):
+            shown["files"] = [{"path": f.path, "size": f.size, "text": f.text} for f in row.files]
+        else:
+            shown.update(kind=row.kind, fields=asdict(row))
+        if problem := row_problem(row):
+            shown["blocked"] = problem
+        rows.append(shown)
+    return rows
+
+
+def saved_answer(saved: Saved, text: str) -> dict:
+    """A shared Kit as the page holds it, with the rows of its text."""
+    return {**asdict(saved), "rows": rows_answer(read_kit_document(text))}
+
+
+REFUSED_STATUS = {"blocked": 422, "limit": 502, "no_answer": 502, "unsure": 502, "race": 502}
+
+
+def refused_answer(refused: Refused) -> JSONResponse:
+    """Why something with a shared Kit did not happen: the words, the state the page goes by, and
+    what else the refusal names."""
+    more = {key: getattr(refused, key) for key in ("help", "now", "row", "reason", "link")}
+    answer = {"detail": refused.words, "state": refused.state}
+    answer |= {key: value for key, value in more.items() if value is not None}
+    return JSONResponse(answer, status_code=REFUSED_STATUS.get(refused.state, 409))
+
+
+def _is(value: object, pattern: re.Pattern[str]) -> TypeGuard[str]:
+    return isinstance(value, str) and pattern.fullmatch(value) is not None
+
+
+def _is_account(value: object) -> TypeGuard[int]:
+    return type(value) is int and value > 0  # a boolean is an int too
+
+
+def _held(given: dict) -> Held | None:
+    """The shared Kit a request names, or None when a field is missing or odd."""
+    account, gist, revision = given.get("account"), given.get("id"), given.get("revision")
+    description = given.get("description")
+    if (
+        not _is_account(account)
+        or not _is(gist, GIST_ID)
+        or not _is(revision, REVISION)
+        or not isinstance(description, str)
+        or name_in(description) is None
+    ):
+        return None
+    return Held(account, gist, revision, description)
 
 
 def strict_object(body: bytes, fields: set[str]) -> dict | None:
@@ -827,8 +899,9 @@ def create_app(
     "port:token:session" it takes over. `session` is the old page's, after such an update.
     `fetch` asks for the latest version; `upgrade` runs the installer. `processes` lists the
     running processes with their start times, for the restart strips. `find` looks up the
-    person's `gh` for Share link; tests pass one that finds a fake. `get_link` reads the one
-    address of a Kit link (kit_link.read_raw when None); tests pass a table.
+    person's `gh` for Share link, Update and Load from GitHub; tests pass one that finds a fake.
+    `get_link` reads the one address of a Kit link (kit_link.read_raw when None); tests pass a
+    table.
     """
     session = session or secrets.token_urlsafe(32)
     events = Broadcaster()
@@ -2645,19 +2718,26 @@ def create_app(
         )
 
     async def kit_export(request: Request) -> JSONResponse:
-        given = await _kit_request(
-            request,
-            KIT_IDS_BODY,
-            {"project", "client", "items", "chosen", "download", "with_files", "name"},
-        )
+        fields = {"project", "client", "items", "chosen", "download", "with_files", "name"}
+        given = await _kit_request(request, KIT_EXPORT_BODY, fields | {"base", "keep"})
         if isinstance(given, JSONResponse):
             return given
         inventory = state.inventory
         items, chosen = given.get("items"), given.get("chosen", {})
         download = given.get("download", False)
-        # `name` only with files: a Kit without files has no name field.
+        # `name` goes in the file only when the file holds files.
         with_files, name = given.get("with_files", False), given.get("name", "")
-        if not _ids(items, ITEM_ID) or not 1 <= len(items) <= KIT_MAX_ITEMS:
+        # `keep`: the rows of `base`, an earlier Kit's text, that stay as they are there.
+        base, keep = given.get("base"), given.get("keep", [])
+        if ("base" in given or "keep" in given) and (
+            not isinstance(base, str)
+            or not isinstance(keep, list)
+            or not keep
+            or any(type(n) is not int or n < 1 for n in keep)  # a boolean is an int too
+            or len(set(keep)) != len(keep)
+        ):
+            return _error("The request is not valid.", 400)
+        if not _ids(items, ITEM_ID) or not 1 <= len(items) + len(keep) <= KIT_MAX_ITEMS:
             return _error(f"Choose 1 to {KIT_MAX_ITEMS} items to share.", 400)
         if (
             not isinstance(chosen, dict)
@@ -2665,7 +2745,6 @@ def create_app(
             or not set(chosen) <= set(items)
             or not isinstance(download, bool)
             or not isinstance(with_files, bool)
-            or ("name" in given and not with_files)
             or not isinstance(name, str)
             or (name != "" and name_problem(name) is not None)
         ):
@@ -2673,6 +2752,20 @@ def create_app(
         place = _kit_place(given, inventory)
         if isinstance(place, JSONResponse):
             return place
+        kept: list[tuple[Row, dict]] = []  # each kept row, and how the page keeps it
+        if base is not None:
+            try:
+                doc = await asyncio.to_thread(read_kit_document, base)
+            except KitError as error:
+                return _error(str(error), 422)
+            if max(keep) > doc.rows():
+                return _error("The request is not valid.", 400)
+            shown = await asyncio.to_thread(rows_answer, doc)
+            kept = [
+                (row, said)
+                for row, said in zip(rows_of(doc), shown, strict=True)
+                if said["row"] in keep
+            ]
         assert discovery is not None  # the place is known only with a home folder
         fetch = discovery.checkout if download and not stand_ins else None
         try:
@@ -2687,7 +2780,8 @@ def create_app(
                 chosen,
                 fetch,
                 files=with_files,
-                name=clean_name(name),
+                name=name,
+                kept=[row for row, _ in kept],
             )
         except ValueError as error:  # the place went away meanwhile: a fixed text
             return _error(str(error), 409)
@@ -2705,67 +2799,114 @@ def create_app(
             for e in found.excluded
         ]
         scans = _scan_facts(inventory)
-        refs = [c.ref for c in found.candidates]
-        try:
-            if found.packed:
-                kit = export_kit(refs) if refs else None
-                skills = [p.skill for p in found.packed]
-                text = export_package(kit, skills, clean_name(name))
-            else:
-                text = export_kit(refs)
-        except KitError:
-            nothing = "None of these items can be shared."
-            words = nothing if not found.candidates else "These items cannot be shared together."
-            nothing_in = {"detail": words, "excluded": excluded, **scans}
-            return JSONResponse(nothing_in, status_code=422)
-        shared = [{"item": c.item, "label": c.label} for c in found.candidates]
-        answer: dict = {"kit": text, "shared": shared, "excluded": excluded, **scans}
-        if with_files:  # the exact texts that would leave this computer
-            answer["packed"] = [
+        if found.text is None:
+            none = "None of these items can be shared."
+            answer: dict = {
+                "detail": FILES_TOO_LARGE if kept else none,  # kept rows alone past a limit
+                "kept": [{**said, "at": None} for _, said in kept],
+                "excluded": excluded,
+                **scans,
+            }
+            return JSONResponse(answer, status_code=422)
+        written = await asyncio.to_thread(read_kit_document, found.text)
+        at = {identity(row): n for n, row in enumerate(rows_of(written), 1)}  # in the new text
+        answer = {
+            "kit": found.text,
+            "shared": [
+                {"item": c.item, "label": c.label, "at": at[identity(c.ref)]}
+                for c in found.candidates
+            ],
+            "excluded": excluded,
+            "kept": [{**said, "at": at[identity(row)]} for row, said in kept],
+            "packed": [  # the exact texts that would leave this computer
                 {
                     "item": p.item,
                     "files": [
                         {"path": f.path, "size": f.size, "text": f.text} for f in p.skill.files
                     ],
+                    "at": at[identity(p.skill)],
                 }
                 for p in found.packed
-            ]
-            answer["package"] = bool(found.packed)
+            ],
+            "package": written.package,
+            **scans,
+        }
         return JSONResponse(answer)
 
-    # Share link: the one step that sends a person's text to another company. The exact text
-    # the page shows is checked again here, as any hand-made document would be, and only then
-    # handed to the person's own gh (kit_link.share_gist, which checks it once more with the same
-    # functions). One at a time; never in the demo.
-    link_lock = asyncio.Lock()
-
-    async def kit_link(request: Request) -> JSONResponse:
-        given = await _kit_request(request, KIT_BODY, {"text"})
-        if isinstance(given, JSONResponse):
-            return given
-        text = given.get("text")
-        if not isinstance(text, str):
-            return _error("Choose a Kit file.", 400)
-        try:
-            doc = await asyncio.to_thread(read_kit_document, text)
-        except KitError as error:
-            return _error(str(error), 422)
-        if await asyncio.to_thread(may_hold_secret, doc):
-            return _error(LINK_SECRET, 422)
+    # Share link, Update, Load from GitHub and Delete, through the person's own gh. A malformed
+    # request is refused before any gh run, and what may be sent, read or written is checked in
+    # kit_link, also for a document made by hand. One at a time; the worker goes on, and holds its
+    # lock, when the page goes away. Never in the demo.
+    async def _with_gh(work: Callable[[], dict], unknown: Refused) -> JSONResponse:
+        """What `work` answers, in a thread. `unknown` stands for an error nobody thought of."""
         if stand_ins or home is None:
             return _error(KIT_OFFLINE, 409)
-        if link_lock.locked():
-            return _error("Kitden is busy. Try again when it is done.", 409)
-        async with link_lock:
-            try:
-                shared = await asyncio.to_thread(share_gist, text, home_dir(), find)
-            except Exception:  # noqa: BLE001 - gh may have run: say so, never the error's text
-                return _error(GH_UNSURE, 502)
-        if shared.link is not None:
-            return JSONResponse({"link": shared.link})
-        if shared.help is not None:
-            return JSONResponse({"detail": shared.problem, "help": shared.help}, status_code=409)
-        return _error(shared.problem or GH_UNSURE, 502)
+        try:
+            return JSONResponse(await asyncio.to_thread(work))
+        except Refused as refused:
+            return refused_answer(refused)
+        except Exception:  # noqa: BLE001 - never the error's text
+            return refused_answer(unknown)
+
+    async def kit_link(request: Request) -> JSONResponse:
+        given = await _kit_request(request, KIT_BODY, {"text", "name", "account"})
+        if isinstance(given, JSONResponse):
+            return given
+        text, name, account = given.get("text"), given.get("name"), given.get("account")
+        if (
+            not isinstance(text, str)
+            or not isinstance(name, str)
+            or ("account" in given and not _is_account(account))
+        ):
+            return _error("The request is not valid.", 400)
+
+        def work() -> dict:
+            return saved_answer(share_kit(text, name, account, home_dir(), find, get_link), text)
+
+        return await _with_gh(work, Refused("unsure", GH_UNSURE))
+
+    async def kit_open(request: Request) -> JSONResponse:
+        given = await _kit_request(request, LINK_BODY, {"id", "account"})
+        if isinstance(given, JSONResponse):
+            return given
+        gist, account = given.get("id"), given.get("account")
+        if not _is(gist, GIST_ID) or ("account" in given and not _is_account(account)):
+            return _error("The request is not valid.", 400)
+
+        def work() -> dict:
+            saved, text = open_kit(gist, account, home_dir(), find, get_link)
+            return {**saved_answer(saved, text), "text": text}
+
+        return await _with_gh(work, Refused("no_answer", GH_NO_ANSWER))
+
+    async def kit_update(request: Request) -> JSONResponse:
+        fields = {"account", "id", "revision", "description", "text", "name"}
+        given = await _kit_request(request, KIT_BODY, fields)
+        if isinstance(given, JSONResponse):
+            return given
+        held, text, name = _held(given), given.get("text"), given.get("name")
+        if held is None or not isinstance(text, str) or not isinstance(name, str):
+            return _error("The request is not valid.", 400)
+
+        def work() -> dict:
+            return saved_answer(update_kit(held, text, name, home_dir(), find, get_link), text)
+
+        return await _with_gh(work, Refused("unsure", UPDATE_UNSURE))
+
+    async def kit_delete(request: Request) -> JSONResponse:
+        fields = {"account", "id", "revision", "description"}
+        given = await _kit_request(request, KIT_BODY, fields)
+        if isinstance(given, JSONResponse):
+            return given
+        held = _held(given)
+        if held is None:
+            return _error("The request is not valid.", 400)
+
+        def work() -> dict:
+            delete_kit(held, home_dir(), find, get_link)
+            return {"deleted": True}
+
+        return await _with_gh(work, Refused("unsure", DELETE_UNSURE))
 
     # Open a Kit link: the text of the one Kit file a gist link names, read from its fixed
     # address (kit_link) and handed back as a chosen file's text would be: the page compares it
@@ -3124,6 +3265,9 @@ def create_app(
             Route("/api/discovery/details", discovery_details, methods=["POST"]),
             Route("/api/kits/export", kit_export, methods=["POST"]),
             Route("/api/kits/link", kit_link, methods=["POST"]),
+            Route("/api/kits/mine/open", kit_open, methods=["POST"]),
+            Route("/api/kits/mine/update", kit_update, methods=["POST"]),
+            Route("/api/kits/mine/delete", kit_delete, methods=["POST"]),
             Route("/api/kits/fetch", kit_fetch, methods=["POST"]),
             Route("/api/kits/compare", kit_compare, methods=["POST"]),
             Route("/api/kits/resolve", kit_resolve, methods=["POST"]),

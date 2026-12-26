@@ -405,30 +405,39 @@ from the page yet. Open **Kits**, then choose a project and a client.
   and Kitden checks that the files match. When that public copy is not on this computer yet,
   **Download from GitHub** gets it; nothing is downloaded before that press. Some other left-out
   items have **Choose a public copy…** in their Details only.
-- The title is the Kit's name. It starts as the kind of work or the project's folder name, and
-  names the file, for example `kitden-kit-website.json`. A Kit with files also holds it.
+- The title is the Kit's name. It starts as the kind of work, or empty. It names the file, for
+  example `kitden-kit-code-review.json`. A Kit with files also holds it.
 - **Include files** (off at first) puts your own skills in the file as text: ones you wrote or
   changed, from this client's own skills folder. They say **Files included**, and their Details
   show each file's name, size and exact text. Read what you send. A skill is left out whole, with
   the reason, when a file cannot travel (a script, a link, another type), when it may hold a
-  secret, or when the Kit would be too large. The secret check is a guess.
-- **Download** saves the file in your browser and sends it nowhere. It and **Share link** wait
-  while Kitden scans your setup. When a scan fails, each open page of Kitden says so and shows the
-  setup from before; both then stay off until a scan works. When the file changes while you hold
-  the mouse button down on one of them, nothing is saved or sent: press again.
-- **Kits** holds one Kit at a time. It stays while the page is open, also when you go to another
-  page of Kitden, and a reload ends it. Another project, client or card asks before it clears
-  your picks.
-- **Share link** puts the same file in a secret gist in your own GitHub account, with your
-  GitHub CLI (`gh`), and copies its address. Anyone with the link can read the Kit. GitHub keeps
-  every edit of a gist, and anyone who can read it can copy it. Deleting the gist stops the link
-  after some minutes, not at once. The copied link names the gist's newest revision when it was
-  made. When `gh` cannot tell it, the page says "Link copied · latest version": that link always
-  shows the newest version, which may be an older one for some minutes after an edit. When
-  Kitden cannot tell whether the gist was made, it says to check your gists before trying again.
-  Kitden checks the file for secrets again first; that check is a guess. Without `gh`, or when it
-  is not signed in or cannot make gists, the page says so and **Details** show the command or
-  address to fix it. Not in the demo.
+  secret, or when the Kit would be too large. The secret check is a guess. If you pick two copies
+  of the same skill, the first one that can go is in the Kit.
+- **Download** saves the file in your browser and sends it nowhere. It, **Share link** and
+  **Update** wait while Kitden scans your setup. When a scan fails, each open page of Kitden says so
+  and shows the setup from before; they then stay off until a scan works. When the file changes
+  while you hold the mouse button down on one of them, nothing is saved or sent: press again.
+- **Kits** holds one Kit at a time. It stays when you go to another page of Kitden. Another
+  project, client or card asks before it clears changes you have not shared; a shared Kit with none
+  goes at once. A shared Kit you leave (for a new Kit, another card, client or project, by **Clear**,
+  or by a reload) stays on GitHub. Kitden cannot update or delete it after that yet.
+- **Share link** puts the file in a secret gist in your own GitHub account, with your GitHub CLI
+  (`gh`), and copies its address. The Kit's name goes too, as the gist's description. Anyone with
+  the link can read both. Kitden checks them for secrets again first; that check is a guess. Not
+  in the demo.
+- **Update** puts the Kit as it is now in the same gist, so the link stays the same; **Copy link**
+  copies it again. The link may show the earlier version for a while. Items left out are not sent.
+  GitHub keeps the earlier versions.
+- **Delete…**, in the **…** menu by **Copy link**, removes the gist from GitHub and the Kit from the
+  page, after a question. It cannot be undone, and GitHub may still show the text for a while.
+- **Changed on GitHub. Not updated.** means that the gist is not as you left it. **Load
+  from GitHub** puts that Kit in place of yours. **Share as new** makes a new gist of yours and
+  leaves the old one.
+- **Kept as shared** marks an item that goes in the file as it was shared, not as it is on this
+  computer. To send yours, take the item out, add it again and press **Update**.
+- When `gh` is not signed in or cannot make gists, **Copy sign-in command** copies the command to
+  run in your terminal. It gives the GitHub CLI wider access to your account than gists, and the
+  CLI stores that sign-in. Without `gh` the page links to its site.
 
 [docs/kitden-kit.json](kitden-kit.json) is a sample Kit with one skill, one plugin and one
 server.
@@ -465,7 +474,7 @@ about the Kit is kept: go back to the cards or to another page and it is gone.
 **Open a Kit link.** For a link that **Share link** made, press **Open a Kit link…** on **Kits**,
 paste it and press **Open**. Kitden reads the gist's one file, `kitden-kit.json`, from GitHub with
 no sign-in, and compares it as a file. A link with a revision always reads that revision; one
-without reads the newest, and may show an older version for some minutes after an edit.
+without reads the newest, and may show an older version for a while after an edit.
 `kitden open <link>` opens the page with the link in the field; nothing is read until **Open**.
 The command stays in your shell history; pasting the link on the page does not. Not in the demo.
 

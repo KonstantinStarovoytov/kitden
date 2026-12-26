@@ -4,6 +4,7 @@
 import { button, el, icon } from "./dom.js";
 import { KIT_ITEMS } from "./kit-share.js";
 import { CLIENT_NAMES } from "./parts.js";
+import { pressesOnce } from "./press.js";
 
 export const KIT_WORDS = {
   clear: "Clear Kit",
@@ -67,15 +68,22 @@ export function rowButton(name, press) {
 export const KIT_PACE = 0.33;
 export const kitMs = (ms) => ms / KIT_PACE;
 
-// The question before a change that would drop the picks: Clear and switch, or Cancel.
-export function switchLine(yes, no) {
+// A question in the page's place: its words and the buttons that answer it.
+export function askLine(words, buttons) {
   const line = el("div", "kit-line kit-ask");
   line.setAttribute("role", "group");
   line.setAttribute("aria-label", "Kit");
+  line.append(el("strong", null, words), ...buttons);
+  return line;
+}
+
+// The question before a change that would drop the picks: Clear and switch, or Cancel. The first has
+// the focus: Enter still held on what asked must not press it.
+export function switchLine(yes, no) {
   const clear = button(KIT_WORDS.clearSwitch, yes, "btn small");
   clear.dataset.focus = "kit:switch";
+  pressesOnce(clear);
   const cancel = button(KIT_WORDS.cancel, no, "btn ghost small");
   cancel.dataset.focus = "kit:cancel";
-  line.append(el("strong", null, KIT_WORDS.switch), clear, cancel);
-  return line;
+  return askLine(KIT_WORDS.switch, [clear, cancel]);
 }

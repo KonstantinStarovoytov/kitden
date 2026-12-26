@@ -269,38 +269,63 @@ Keep the existing motion, keyboard focus, and reduced-motion support. Text is In
 Details, `kits-opened.js` a Kit that someone sent.
 
 The shelf is a grid of cards (190 px wide or more, 68 px high): a 36 px tile with the kind's icon,
-its name and its count. **New Kit** is a dashed card. A Kit with picks stands first, over **From
-your skills**. While the items are read, three empty places of a card's size stand there. Two more
+its name and its count. **New Kit** is a dashed card. The Kit in work stands first, over **From
+your skills**: a new one with its number of items, a shared one with its date, or "Changes not
+sent". A shared Kit keeps its card with no items too. While the items are read, three empty places of a card's size stand there. Two more
 dashed cards, **Open a Kit…** and **Open a Kit link…**, stand in a grid of their own under them,
 with no heading, and wait for no read; the demo has no link card. Under 520 px the cards stand in
 one column. On the shelf the client pill stands at the right of the title.
 
 The builder is the Library comparison's mirror (below), at most 720 px wide: the client's items on
 the left under **Plugins**, each kind of work and **Other**, the Kit on the right with a stack that
-counts it. The title is the Kit's name, edited in place. A line under each row that can go in
-is always there, so nothing moves when the server's words come; the words are a button that opens
-Details, in the accent for **Files included** and amber for **Left out**. A pick or an answer
-changes the nodes that are there and keeps the focus.
+counts it. The title is the Kit's name, edited in place, with a small **Copy link** and a "…" menu
+(**Open on GitHub**, **Load from GitHub**, **Delete…**) by it once the Kit is shared. Under 640 px they may stand
+under the title, and the menu opens at the page's left edge. An item of a shared Kit that is kept as
+it was shared stands on its row, or under a last heading, **Kept from this Kit**, with no left cell;
+its words wrap where the rows are narrow. A line under each row that can go in is always there, so
+nothing moves when the server's words come; the words are a button that opens Details, in the accent
+for **Files included** and amber for **Left out**. A pick or an answer changes the nodes that are
+there and keeps the focus.
 
 The mark between the cells: an arrow for an item not picked, a check for a picked one, the amber
 warning for one left out, whatever the reason. While a pick that was left out is asked again, and
-after a failed read, the plain arrow stands there, never a check. When the items cannot be shared
-together there is no file: a pick with no reason of its own has the plain arrow too. A pick with no
+after a failed read, the plain arrow stands there, never a check. When the file is refused as a
+whole, a pick with no reason of its own has the plain arrow too. A pick with no
 left cell has the warning only. A row whose reason is **Source unknown** has a quiet
 **Choose a public copy…** beside its words, when a choice can help. Where the rows are narrower than
 640 px the button stands under the left cell; a row with words under both cells keeps a second line
 for it. When the button goes, the focus on it moves to the row's cell.
 
 One request goes 300 ms after the last change, and none while the setup is read. Until its answer
-**Download** and **Share link** are dimmed, not disabled, so they keep the focus. The foot stays at
-the window's end: **Select all**, the count line ("5 of 6 included · 2 as files"), **Include
-files**, **Share link** and **Download**; where it is narrower than 640 px it has two rows. The
-count line is empty while there is no answer for the Kit as it is, and when the items cannot be
-shared together. What needs an answer (Try again, Clear Kit, Download from GitHub) stands over it.
-The demo has no **Share link**.
+**Download**, **Share link** and **Update** are dimmed, not disabled, so they keep the focus. The
+foot stays at the window's end: **Select all**, the count line ("5 of 6 included · 2 as files"),
+**Include files**, **Share link** and **Download**, which is the main button. A shared Kit has
+**Download**, now quiet, and **Update** as the main one; the focus goes from **Share link** to
+**Update**. Where the foot is narrower than 640 px it has two rows. The count is empty while there is
+no answer for the Kit as it is, and when the file is refused as a whole; "Updated" stands after it
+when an update was saved. What needs an answer (Try again, Clear Kit, Download from GitHub) stands
+over it. The demo has no **Share link**.
 
-A change that would drop the picks asks "Clear this Kit and switch?" in the page's place; a Kit
-whose project or client is gone offers only **Clear Kit**.
+What the last press said stands over the count line: one sentence, the buttons for it, and one
+**Details**, closed at first, with the sign-in command, and for a shared Kit the gist's address and
+what GitHub keeps. Details open by themselves only when the command could not be copied.
+
+While a press that reaches GitHub is out, the Kit is paused: the rows, the group buttons, **Select
+all** and **Include files** take no press and dim after 300 ms, no file is asked for, and the rows of
+a scan wait. The name can still be typed. An item that a write refused has the amber warning and the
+reason on its row.
+
+A press on **Load from GitHub** or **Share as new** keeps its button there, busy, until the answer.
+**Load from GitHub** asks "Your changes here will be lost." in the place of the rows when something
+is not sent; **Cancel** has the focus, and gives it back. **Delete…** in "…" always asks, the same
+way: "Delete “Team Kit” from GitHub? This cannot be undone.", and that sentence after it when
+something is not sent. The title is held and dim while either runs.
+While a question, or **Clear Kit** alone, stands in the place of the rows, **Copy link** and "…" are
+off, and the title takes no letters under a question. An open catalog closes when a press that reaches GitHub begins.
+
+A change that would lose work asks "Clear this Kit and switch?" in the page's place. What **Share
+link** or a delete left to say and nobody saw stands over it, once. A Kit whose project or client is gone offers
+only **Clear Kit**.
 
 ### An opened Kit
 

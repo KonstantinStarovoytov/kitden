@@ -21,10 +21,11 @@ from kitden.views.inventory import build_inventory
 from kitden.web.app import create_app
 from tests.browser.conftest import START, new_tab, open_tab, serving, wait_until
 from tests.conftest import guarded_lookups
+from tests.fake_gist import FakeGitHub
 from tests.offline import STAND_INS, canned_download
-from tests.unit.test_kit_link import fake_gh
 from tests.unit.test_kit_sources import (
     PRIVATE_SKILL,
+    edit_json,
     make_sandbox_a,
     make_sandbox_b,
     write_skill,
@@ -254,12 +255,14 @@ def exports(page) -> list:
 
 
 def save_kit(page, path: Path, *names: str, files: bool = False) -> None:
-    """The sender's half: a New Kit of website's `names` on the Kits page, saved at `path`."""
-    from tests.browser.test_kits_page import build, room, saved
+    """The sender's half: a New Kit of website's `names` on the Kits page, saved at `path`. One
+    with files is called Team Kit."""
+    from tests.browser.test_kits_page import build, key, room, saved
 
     build(page, *names)
     count = f"{len(names) - 1} of {len(names)} included"
     if files:
+        key(page, "kits:name").fill("Team Kit")
         page.get_by_role("switch", name="Include files").click()
         count += " · 2 as files"
     expect(room(page)).to_have_text(count)
@@ -315,18 +318,29 @@ def mixed(tmp_path, monkeypatch):
 LINK = "/api/kits/link"
 GIST_LINK = "https://gist.github.com/someone/0123456789abcdef0123"
 REVISION = "a" * 40
-NO_SCOPE = "echo 'This command requires the gist scope.' >&2; exit 1"
+PRIVATE_FOLDER = "acme-merger"
+
+
+def make_private_folder(root: Path, monkeypatch):
+    """Sandbox A with one more project, whose folder has a private name."""
+    made = make_sandbox_a(root, monkeypatch)
+    project = made[0] / "work" / PRIVATE_FOLDER
+    project.mkdir()
+    edit_json(
+        made[0] / ".claude.json",
+        lambda d: d.setdefault("projects", {}).update({str(project): {}}),
+    )
+    return made
 
 
 @pytest.fixture
 def linker(tmp_path, monkeypatch):
-    """Sandbox A with a fake `gh` (fake_gh, in tmp_path) as the page's `find` finds it."""
+    """That sandbox with a fake GitHub (tests/fake_gist.py): its `gh`, and its files to read."""
     monkeypatch.setenv("GH_CONFIG_DIR", str(tmp_path / "gh-config"))
-    ran = tmp_path / "fake"
-    script = fake_gh(ran, NO_SCOPE)
-    find = lambda name, home: str(script) if name == "gh" else None  # noqa: E731
-    with sandbox_page(make_sandbox_a, tmp_path / "a", monkeypatch, find=find) as served:
-        served.ran = ran
+    github = FakeGitHub(tmp_path / "github")
+    options = {"find": github.find, "get_link": github.get}
+    with sandbox_page(make_private_folder, tmp_path / "a", monkeypatch, **options) as served:
+        served.github = github
         yield served
 
 
@@ -361,7 +375,7 @@ def clipboard_tab(browser, url: str):
 def test_a_kit_with_files_adds_a_skill_and_undo_takes_it_away(browser, mixed, recipient, tmp_path):
     from tests.browser.test_kits_opened import item, key, open_for, preview, state_of, title, want
 
-    saved = tmp_path / "download" / "kitden-kit-website.json"
+    saved = tmp_path / "download" / "kitden-kit-team-kit.json"
     saved.parent.mkdir()
     with open_tab(browser, mixed.url) as page:
         save_kit(page, saved, "review", "lint", PRIVATE_SKILL, "tok", files=True)
@@ -371,7 +385,7 @@ def test_a_kit_with_files_adds_a_skill_and_undo_takes_it_away(browser, mixed, re
     with open_tab(browser, recipient.url) as page:
         checks = resolves(page)
         open_for(page, saved, "api")
-        expect(title(page)).to_have_text("website")
+        expect(title(page)).to_have_text("Team Kit")
         expect(want(page, PRIVATE_SKILL)).to_be_visible()
         expect(item(page, "lint")).to_contain_text("Yours differs")
         expect(want(page, "lint")).to_have_count(0)

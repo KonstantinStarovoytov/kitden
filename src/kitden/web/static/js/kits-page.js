@@ -9,32 +9,40 @@
 //
 // While the setup is scanned or read again the Kit's file is not asked for (quietAsk hold), and no
 // Kit starts from the rows of before: both wait until the page's own rows are read after it. An answer
-// made in a scan or after a failed one lets no file go; the next read of the setup asks again.
+// made in a scan or after a failed one lets no file go; the next read of the setup asks again. The same
+// while a press that reaches GitHub is out (kit-saved.js `paused`).
+//
+// A shared Kit stays, also with no items, until the person clears it. While it has nothing that GitHub
+// lacks, it goes with no question.
 import { getJson, query } from "./api.js";
 import { $, $$, button, el, icon, pageWaits, plural, reportError, withFocusKey } from "./dom.js";
-import { linkPart, linkSession, NO_ITEMS, NOT_LISTED, nameSeed, shareSession } from "./kit-share.js";
-import { KIT_WORDS, roomWords, switchLine } from "./kit-draft.js";
-import { buildGroups, quietAsk, shelfCards } from "./kit-build.js";
-import { drawBuilder, NEW_KIT, showLink, showView, updateBuilder } from "./kits-builder.js";
-import { closeRow } from "./kits-details.js";
+import { NO_ITEMS, NOT_LISTED, nameSeed, NO_NAME, OPEN_GITHUB, shareSession } from "./kit-share.js";
+import { askLine, KIT_WORDS, roomWords, switchLine } from "./kit-draft.js";
+import { buildGroups, current, localRows, quietAsk, shelfCards } from "./kit-build.js";
+import { canDelete, CHANGES_LOST, compareKept, hasUnsent, kitDate, LOAD, savedKit } from "./kit-saved.js";
+import { away, drawBuilder, keptAt, keptKey, NEW_KIT, showView, updateBuilder, writeButton } from "./kits-builder.js";
+import { closeCatalog, closeRow } from "./kits-details.js";
 import { comparedAgain, drawOpened, dropOpened, openedKit, readOpened, syncOpened } from "./kits-opened.js";
 import { CHOOSE_PROJECT, clientPill, clientsHere, fileInput, OPEN_KIT, OPEN_LINK, readKitFile, startProject, TRY_AGAIN } from "./kits.js";
 import { fixedTasks } from "./library-tasks.js";
 import { afterDrawn } from "./motion.js";
+import { openerMoved } from "./panel.js";
 import { banner } from "./parts.js";
 import { afterPress, pressesOnce } from "./press.js";
 import { data, freshness, onRead, onReadStart, render, retry, scan, state, switchProject } from "./store.js";
-import { say } from "./toast.js";
+import { say, toast } from "./toast.js";
 
 const TITLE = "Kits";
 const FROM_SKILLS = "From your skills";
+const NOT_SENT = "Changes not sent";
 const KIND_MARKS = { "ui-design": "palette", "code-review": "git-pull-request", testing: "clipboard-check", docs: "book-open", automation: "cog", other: "sparkles" };
 
 // What the page is made from: the Library's rows and map of one project. `at`: the last start heard
 // (`lastStart`) when the latest read of them began, `gotAt`: the same for the answer on screen.
 // `stale`: the setup was read again since; the old answer stays on screen until the new one is in.
-// `turn` drops an answer to an older read.
-const place = { project: null, got: null, gotAt: -1, at: -1, failed: false, stale: true, running: null, turn: 0 };
+// `turn` drops an answer to an older read. `owed`: it is in, and the draw that brings it (wantPlace)
+// waits for a press: any other draw keeps the rows on screen, as the focus moves with that one.
+const place = { project: null, got: null, gotAt: -1, at: -1, failed: false, stale: true, running: null, turn: 0, owed: false };
 // The last start of a scan or a read of the setup heard (store.js readStarts).
 let lastStart = 0;
 
@@ -50,6 +58,7 @@ onReadStart((start) => {
   if (draft) {
     draft.quiet.hold();
     draft.session.read();
+    draft.comparing = null;
     updateBuilder(draft);
   }
   for (const card of $$("#main .kit-card[data-start]")) card.setAttribute("aria-disabled", "true");
@@ -58,13 +67,14 @@ onRead((start) => {
   if (place.at < start) place.stale = true;
   // A read that a newer start overtook compares nothing: the read of that start does.
   if (opened && start === lastStart) comparedAgain(opened);
+  if (draft && start === lastStart) markKept(draft);
   // The page may be drawn later, or not at all when another read failed: the Kit waits for its rows.
   if (state.view === "kits" && startProject() && !kitTrouble()) wantPlace(state.project);
 });
 
-// The rows are in: the Kit's file may be asked for again.
+// The rows are in, or a pause ended: the Kit's file may be asked for again.
 function letGo() {
-  if (!draft || !draft.quiet.waiting || !fresh(draft.project)) return;
+  if (!draft || draft.saver.paused || !draft.quiet.waiting || !fresh(draft.project)) return;
   draft.quiet.release();
   updateBuilder(draft);
 }
@@ -78,7 +88,8 @@ function readPlace(project) {
   const began = lastStart;
   const done = (got) => {
     if (turn !== place.turn) return null;
-    Object.assign(place, { got, gotAt: began, failed: !got, running: null });
+    Object.assign(place, { got, gotAt: began, failed: !got, running: null, owed: true });
+    if (got && draft?.project === project) noteLocal(draft);
     letGo();
     return got;
   };
@@ -89,11 +100,21 @@ function readPlace(project) {
   return running;
 }
 
+// New rows are in: a kept item that has a row on this computer again lost why it went back.
+function noteLocal(kit) {
+  const now = groupsNow(kit.project, kit.client);
+  for (const [item, one] of kit.session.kept) {
+    if (one.why && !localRows(kit.local, one).length && localRows(now, one).length) kit.session.cameBack(item);
+  }
+  kit.local = now;
+}
+
 // Read `project` when its answer is missing or old, and draw the page with it once.
 function wantPlace(project) {
   if (place.project === project && !place.stale) return;
   readPlace(project).then(() => afterPress(() => {
-    if (state.view === "kits" && state.project === project) render();
+    place.owed = false;
+    if (state.view === "kits" && state.project === project) drawAgain();
   })).catch(reportError);
 }
 
@@ -118,10 +139,17 @@ function showScreen(next) {
 }
 // What a press waits to do while Clear this Kit and switch? shows, or null.
 let waiting = null;
+// A question about the Kit in work, in the place of its rows (askInPlace), or null.
+let asking = null;
+let askedOf = null; // what was saved of the Kit then (kit-saved.js `saved`)
 // The page asked by itself (another project was picked), and said so once.
 let asked = false;
 
-const hasPicks = () => Boolean(draft) && draft.session.picked.length > 0;
+// Whether something would be lost with the Kit: it asks first. Also the answer of a press that is out,
+// and what a share or a delete left to say (kit-saved.js `unseen`).
+const asks = () => Boolean(draft) && (hasUnsent(draft) || draft.saver.busy !== null || draft.saver.unseen);
+// Whether the Kit is more than an empty new one: only that goes silently, whatever was pressed.
+const alive = () => asks() || Boolean(draft?.saver.saved);
 
 function focusOn(...keys) {
   const node = keys.map((key) => withFocusKey($("#main"), key)).find(Boolean);
@@ -131,12 +159,86 @@ function focusOn(...keys) {
 function dropKit() {
   if (draft) {
     closeRow(draft);
-    draft.linker.drop();
+    draft.saver.drop();
     draft.quiet.cancel();
     draft.session.drop();
   }
   draft = null;
   screen = "shelf";
+}
+
+// Draw the page again when kept items may have another place. The focus on a kept item that is in goes
+// with it, also when its old row still stands for this computer's copy, and so does the way back from
+// its open Details. A control that went, such as a group's button with nothing left for it, gives its
+// focus to the way back.
+let follow = null; // that kept item (keptAt), while the page draws: the focus moves once (drawBuild)
+function drawAgain() {
+  const kit = draft;
+  const active = document.activeElement;
+  const nowhere = () => document.activeElement === document.body;
+  const had = Boolean($("#main")?.contains(active));
+  // One that has no key of its own, such as the list of an open "…", is still there.
+  const stay = () => { if (had && nowhere() && active.isConnected) active.focus({ preventScroll: true }); };
+  if (!kit?.session.kept.size || opened || screen !== "build") {
+    render();
+    return stay();
+  }
+  const from = kit.shown?.from;
+  const opener = keptAt(kit, from);
+  const at = had ? keptAt(kit, active.dataset.focus) : null;
+  follow = at && kit.session.items.includes(at.item) ? at : null;
+  render();
+  follow = null;
+  const now = opener && kit.shown && keptKey(kit, opener);
+  if (now) {
+    openerMoved(from, now);
+    kit.shown.from = now;
+  }
+  stay();
+  if (had && nowhere() && at) focusOn(keptKey(kit, at));
+  if (had && nowhere()) focusOn("kits:back");
+  return undefined;
+}
+
+// How this computer's copies differ from the kept items, on their rows.
+function markKept(kit) {
+  compareKept(kit).then((marked) => { if (marked) updateBuilder(kit); }).catch(reportError);
+}
+
+// Items of `kit` may have another place, and those in `moved` are other ones now (kit-share.js `rows`).
+// `moved` comes with a new base or a pick that went back: the kept items are compared then.
+function drawMoved(kit, moved = null) {
+  for (const [before, now] of moved || []) kit.moved.set(before, now);
+  if (moved) markKept(kit);
+  afterPress(() => {
+    if (draft === kit && state.view === "kits") drawAgain();
+  });
+}
+
+// What the saver of `kit` says may have changed. A pause begins with it: no file is asked for.
+function showSaved(kit) {
+  if (kit.saver.paused) {
+    kit.quiet.hold();
+    closeCatalog(kit);
+  }
+  updateBuilder(kit);
+  showNote(kit);
+}
+
+// A press of `kit` is over. The file goes with a new base: it is asked for once.
+function runEnded(kit) {
+  if (kit !== draft) return;
+  if (kit.session.kit === null && current(kit.view)) kit.view = null;
+  if (asking && askedOf !== kit.saver.saved) asking = null; // it asked about another state
+  letGo();
+  updateBuilder(kit);
+  afterPress(() => {
+    if (kit !== draft || state.view !== "kits") return;
+    showNote(kit);
+    // The rows of a scan during the pause. A question on screen is drawn again only for what a share
+    // left to say.
+    if (waiting || kitTrouble() ? kit.saver.unseen : screen === "build") drawAgain();
+  });
 }
 
 // Start the Kit from the shelf's card `id`, or an empty one (null). With no rows of now (a read began
@@ -149,28 +251,31 @@ function startKit(id) {
     afterClear();
     return;
   }
-  const kit = { project, client, groups: null, leave: leaveToShelf, clear: clearKit, view: null, last: null, shown: null, drawn: null, built: null };
-  const session = shareSession({ show: (view) => showView(kit, view) });
-  const linker = linkSession({ show: (view) => showLink(kit, view), kit: () => session.kit });
-  Object.assign(kit, { linker, outcome: linkPart(linker) });
-  linker.reset();
-  const quiet = quietAsk({ ask: () => { if (session.picked.length) session.ask(); } });
+  const kit = { project, client, groups: null, local: groupsNow(project), leave: leaveToShelf, clear: clearKit, load: loadKit, remove: deleteKit, asked: false, by: null, comparing: null, view: null, last: null, shown: null, differs: new Map(), moved: new Map(), drawn: null, built: null };
+  const show = (view) => {
+    showView(kit, view);
+    showNote(kit);
+  };
+  const session = shareSession({ show, rows: (moved) => drawMoved(kit, moved) });
+  const saver = savedKit({ session, show: () => showSaved(kit), ended: () => runEnded(kit) });
+  // A pause may end with the file still there: it is not made again.
+  const quiet = quietAsk({ ask: () => { if (session.items.length && session.kit === null) session.ask(); } });
   session.hold({ project, client });
   session.resetFiles();
-  session.seedName(nameSeed(card ? card.label : "", project));
+  session.seedName(nameSeed(card ? card.label : ""));
   if (card) session.addMany(card.items);
   // A card that holds more than a Kit does has no items: the foot says at once how many fit.
   const said = card && !card.items.length ? roomWords(0) : "";
-  draft = Object.assign(kit, { session, quiet, said });
-  if (session.picked.length) quiet.touch();
+  draft = Object.assign(kit, { session, saver, quiet, said });
+  if (session.items.length) quiet.touch();
   showScreen("build");
   render();
   focusOn("kits:back");
 }
 
-// Back to the shelf. A Kit with nothing in it goes.
+// Back to the shelf. A new Kit with nothing in it goes.
 function leaveToShelf() {
-  if (!hasPicks()) dropKit();
+  if (!alive()) dropKit();
   else closeRow(draft);
   screen = "shelf";
   render();
@@ -182,13 +287,15 @@ function leaveToShelf() {
 export function leaveKits() {
   shelfTurn += 1;
   dropOpen();
-  if (draft) draft.linker.drop();
+  if (!draft) return;
+  draft.saver.leave();
+  updateBuilder(draft);
 }
 
-// Do `next`, which needs the Kit gone: at once when it holds nothing, else after the question.
+// Do `next`, which needs the Kit gone: at once when nothing would be lost, else after the question.
 function clearFirst(next) {
   if (pageWaits()) return;
-  if (!hasPicks()) {
+  if (!asks()) {
     dropKit();
     next();
     return;
@@ -196,6 +303,67 @@ function clearFirst(next) {
   waiting = next;
   render();
   focusOn("kit:switch");
+}
+
+// Ask `words` in the place of the rows. `confirm(back)` makes the button that says yes; `back` shows the
+// Kit again, the focus on what asked, as Cancel does. Cancel has the focus: a held Enter must not say
+// yes.
+function askInPlace(words, confirm) {
+  const from = document.activeElement?.dataset?.focus;
+  const back = () => {
+    asking = null;
+    render();
+    focusOn(from);
+    if (document.activeElement === document.body) focusOn("kits:more");
+  };
+  const cancel = button(KIT_WORDS.cancel, back, "btn ghost small");
+  cancel.dataset.focus = "kit:cancel";
+  pressesOnce(cancel);
+  asking = askLine(words, [confirm(back), cancel]);
+  askedOf = draft.saver.saved;
+  render();
+  cancel.focus({ preventScroll: true });
+}
+
+// Load from GitHub: what is there takes the place of what is here, once it was read. It asks first only
+// when something here is not sent.
+function loadKit() {
+  const kit = draft;
+  const read = () => {
+    kit.said = "";
+    kit.saver.load().catch(reportError);
+  };
+  if (!hasUnsent(kit)) return read();
+  return askInPlace(CHANGES_LOST, (back) => {
+    const yes = button(LOAD, (event) => {
+      if (event.detail > 1) return; // of a double click on what asked
+      back();
+      read();
+    });
+    yes.dataset.focus = "kit:load";
+    return yes;
+  });
+}
+
+// Delete…: the gist goes after a yes, and the Kit with it. Any other end keeps the Kit.
+function deleteKit() {
+  const kit = draft;
+  const lost = hasUnsent(kit) ? ` ${CHANGES_LOST}` : "";
+  askInPlace(`Delete “${kit.saver.saved.name || NO_NAME}” from GitHub? This cannot be undone.${lost}`, (back) => (
+    writeButton(kit, "Delete", "kit:delete", "btn small", () => canDelete(kit), async () => {
+      back();
+      if (await kit.saver.remove()) afterPress(() => dropDeleted(kit));
+    })
+  ));
+}
+
+function dropDeleted(kit) {
+  if (kit !== draft) return;
+  waiting = null; // another press may have asked about this Kit meanwhile
+  dropKit();
+  if (state.view === "kits" && !opened) render();
+  toast("Deleted", null, { ok: true });
+  focusOn("kits:new");
 }
 
 // Why the Kit cannot go on here: "lost" (its project or client is not listed any more), "project"
@@ -208,23 +376,46 @@ function kitTrouble() {
 
 const afterClear = () => focusOn("kits:client", "kits:new");
 
-function clearKit() {
+// A warning that came during the press that would end the Kit, and was not on screen (`told`): it is
+// shown first, and only a fresh press clears.
+function warnsFirst(told) {
+  if (told || !draft?.saver.unseen) return false;
+  render();
+  return true;
+}
+
+function clearKit(told = false) {
+  if (warnsFirst(told)) return;
   dropKit();
   render();
   afterClear();
 }
 
+// What a share or a delete left to say and nobody saw, over a question that ends the Kit.
+function unseenLines({ saver }) {
+  if (!saver.unseen) return [];
+  const { message, link } = saver.said.failed;
+  const line = el("div", "kit-line");
+  line.setAttribute("role", "alert");
+  line.append(el("span", "kit-say error", message), ...(link ? [away(OPEN_GITHUB, "kit:open-gist", link)] : []));
+  return [line];
+}
+
 // The question in the page's place: `trouble` "project", or a press that waits.
 function question(trouble) {
   const next = waiting;
-  const yes = () => {
+  const told = draft.saver.unseen; // over this question
+  const yes = (event) => {
+    if (event.detail > 1) return; // of a double click on what asked
+    if (warnsFirst(told)) return;
     waiting = null;
-    if (trouble) return clearKit();
+    if (trouble) return clearKit(told);
     dropKit();
     return next();
   };
   const no = async () => {
     waiting = null;
+    if (told) draft.saver.seen();
     const back = () => focusOn("kits:resume", "kits:back");
     if (trouble) {
       await switchProject(draft.project);
@@ -242,7 +433,8 @@ function lostLine() {
   const line = el("div", "kit-line");
   line.setAttribute("role", "group");
   line.setAttribute("aria-label", "Kit");
-  const clear = button(KIT_WORDS.clear, clearKit, "btn small");
+  const told = draft.saver.unseen; // over this line
+  const clear = button(KIT_WORDS.clear, () => clearKit(told), "btn small");
   clear.dataset.focus = "kits:clear";
   line.append(el("span", "muted", KIT_WORDS.lost), clear);
   return line;
@@ -271,6 +463,24 @@ const shelfGrid = (...cards) => {
   return grid;
 };
 
+// What the card of the Kit in work says under its name.
+export function cardNote(kit) {
+  const { session, saver: { saved } } = kit;
+  if (!saved) return plural(session.items.length, "item", "items");
+  return hasUnsent(kit) ? NOT_SENT : kitDate(saved.updated);
+}
+
+const resumeCard = (kit) => shelfCard({
+  key: "kits:resume", mark: "layers", label: kit.session.name.trim() || NO_NAME, note: cardNote(kit),
+  press: () => { showScreen("build"); render(); focusOn("kits:back"); },
+});
+
+// The same on the card that is there: its focus and a press on it stay.
+function showNote(kit) {
+  if (kit !== draft || screen !== "shelf" || state.view !== "kits") return;
+  withFocusKey($("#main"), "kits:resume")?.replaceChildren(...resumeCard(kit).children);
+}
+
 // The empty places of three cards, while the setup is read.
 function emptyShelf() {
   const grid = shelfGrid(...[0, 1, 2].map(() => el("span", "sk")));
@@ -287,9 +497,9 @@ function failedNodes() {
 }
 
 // The client's groups in the answer on screen.
-function groupsNow(project) {
+function groupsNow(project, of = client) {
   const { rows, map } = place.got;
-  return buildGroups(rows, map, client, fixedTasks(rows, project));
+  return buildGroups(rows, map, of, fixedTasks(rows, project));
 }
 
 // Under the heading: the cards for the client, the empty places, or why there is none.
@@ -308,11 +518,11 @@ function shelfNodes(project) {
 // The shelf's client pill. Another client changes the cards under it in place, so its mark can glide.
 function shelfPill(box, project) {
   const pill = clientPill({ client, key: "kits-client", focus: "kits:client", pick: (id) => {
-    const asks = hasPicks();
+    const had = alive();
     clearFirst(() => {
       client = id;
       notePlace();
-      if (asks) {
+      if (had) {
         render();
         afterClear();
       } else {
@@ -434,13 +644,7 @@ function drawShelf(main, head) {
   const pill = shelfPill(box, project);
   const some = clientsHere().length > 0;
   if (some) head.append(pill.node);
-  if (hasPicks()) {
-    const { session } = draft;
-    main.append(shelfGrid(shelfCard({
-      key: "kits:resume", mark: "layers", label: session.name || NEW_KIT, note: plural(session.picked.length, "item", "items"),
-      press: () => { showScreen("build"); render(); focusOn("kits:back"); },
-    })));
-  }
+  if (alive()) main.append(shelfGrid(resumeCard(draft)));
   box.append(...shelfNodes(project));
   main.append(el("h2", null, FROM_SKILLS), box);
   // They start nothing from the rows, so they wait for no read.
@@ -451,25 +655,29 @@ function drawShelf(main, head) {
 // The one Kit's build screen, with the rows of the answer on screen.
 function drawBuild(main) {
   wantPlace(draft.project);
-  draft.groups = place.got ? groupsNow(draft.project) : null;
-  drawBuilder(main, draft, !place.got && place.failed ? failedNodes() : null);
+  // The rows of a scan wait while the Kit is paused.
+  if (!draft.groups || !(draft.saver.paused || place.owed)) draft.groups = place.got ? groupsNow(draft.project) : null;
+  drawBuilder(main, draft, !draft.groups && place.failed ? failedNodes() : null);
+  draft.moved.clear();
+  if (follow) focusOn(keptKey(draft, follow));
 }
 
 export function renderKits(main, { again = false } = {}) {
   // What follows is about the Kit being built: it waits for the shelf.
   if (opened) {
-    waiting = null;
+    waiting = asking = null;
     syncOpened(opened);
     drawOpened(main, opened);
     return null;
   }
   let trouble = kitTrouble();
-  if (trouble && !hasPicks()) {
+  if (trouble && !(trouble === "project" ? asks() : alive())) {
     dropKit();
     trouble = null;
   }
   // A press waits only while its question shows: a visit elsewhere or another project drops it.
-  if (!again || trouble) waiting = null;
+  if (!again || trouble) waiting = asking = null;
+  if (screen !== "build") asking = null;
   const here = clientsHere();
   if (draft) client = draft.client;
   else if (!here.includes(client)) client = here[0] || "";
@@ -479,17 +687,19 @@ export function renderKits(main, { again = false } = {}) {
   asked = trouble === "project";
   // What stands in the page's place: the lost line or the question.
   let instead = null;
-  if (trouble === "lost") instead = lostLine();
-  else if (trouble || waiting) instead = question(trouble);
+  if (trouble === "lost") instead = [...unseenLines(draft), lostLine()];
+  else if (trouble || waiting) instead = [...unseenLines(draft), question(trouble)];
+  else if (asking) instead = [asking];
+  if (draft) draft.asked = Boolean(instead);
   if (screen === "build") {
-    if (instead) drawBuilder(main, draft, [instead]);
+    if (instead) drawBuilder(main, draft, instead, true);
     else drawBuild(main);
     return null;
   }
   const head = el("div", "page-head kits-head");
   head.append(el("h1", null, TITLE));
   main.append(head);
-  if (instead) main.append(instead);
+  if (instead) main.append(...instead);
   else drawShelf(main, head);
   return null;
 }

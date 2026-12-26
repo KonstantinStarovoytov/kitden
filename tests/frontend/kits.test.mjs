@@ -13,9 +13,11 @@ delete globalThis.navigator;
 function node(tag) {
   const made = {
     tag, children: [], dataset: {}, attributes: {}, textContent: '', className: '', tabIndex: 0,
-    classList: { add(name) { made.className = `${made.className} ${name}`.trim(); } },
+    classList: { add(name) { made.className = `${made.className} ${name}`.trim(); }, toggle() {} },
     append(...nodes) { made.children.push(...nodes); },
     setAttribute(name, value) { made.attributes[name] = String(value); },
+    removeAttribute(name) { delete made[name]; },
+    addEventListener() {},
   };
   // Markup would be read as HTML: the module never uses it.
   Object.defineProperty(made, 'innerHTML', { set() { throw new Error('innerHTML was set'); } });
@@ -273,16 +275,16 @@ test('the selection starts empty, and nothing is asked with no item or no projec
   assert.equal(asks.length, 0);
 });
 
-test('the request holds ids only: the items, the picked catalog results, and a yes to download', async () => {
+test('the request holds ids only, beside the name: the items, the picked catalog results, and a yes to download', async () => {
   const { asks, session } = sharing();
   session.hold({ project: 'p1', client: 'claude_code' });
   session.addMany([item.review]);
   session.addMany([item.plugin]);
   session.ask();
-  assert.deepEqual(asks.map((a) => [a.url, a.body]), [['/api/kits/export', { project: 'p1', client: 'claude_code', items: [ids.review, ids.plugin] }]]);
+  assert.deepEqual(asks.map((a) => [a.url, a.body]), [['/api/kits/export', { project: 'p1', client: 'claude_code', items: [ids.review, ids.plugin], name: '' }]]);
   session.take(ids.plugin, 'c'.repeat(24));
   session.ask();
-  assert.deepEqual(asks[1].body, { project: 'p1', client: 'claude_code', items: [ids.review, ids.plugin], chosen: { [ids.plugin]: 'c'.repeat(24) } });
+  assert.deepEqual(asks[1].body, { project: 'p1', client: 'claude_code', items: [ids.review, ids.plugin], name: '', chosen: { [ids.plugin]: 'c'.repeat(24) } });
   // The yes after the GitHub notice is its own ask; the next ask has no yes.
   session.fetch();
   assert.equal(asks[2].body.download, true);
@@ -291,14 +293,14 @@ test('the request holds ids only: the items, the picked catalog results, and a y
   // An item taken out takes its picked result with it.
   session.remove(ids.plugin);
   session.ask();
-  assert.deepEqual(asks[4].body, { project: 'p1', client: 'claude_code', items: [ids.review] });
+  assert.deepEqual(asks[4].body, { project: 'p1', client: 'claude_code', items: [ids.review], name: '' });
   for (const ask of asks) for (const value of Object.values(ask.body.chosen || {})) assert.match(value, /^[0-9a-f]{24}$/);
 });
 
 test('each answer of the export route is one state, in the server words', () => {
   const excluded = [{ item: ids.private, reason: 'Source unknown', download: false, pick: true, unknown: true }];
-  assert.deepEqual(shareState(made({ kit: KIT, shared: [{ item: ids.review, label: null }], excluded })), { state: 'doc', kit: KIT, shared: [{ item: ids.review, label: null }], excluded, packed: [], package: false });
-  assert.deepEqual(shareState(made({ detail: 'None of these items can be shared.', excluded }, 422)), { state: 'none', message: 'None of these items can be shared.', excluded });
+  assert.deepEqual(shareState(made({ kit: KIT, shared: [{ item: ids.review, label: null }], excluded })), { state: 'doc', kit: KIT, shared: [{ item: ids.review, label: null }], excluded, packed: [], kept: [], package: false });
+  assert.deepEqual(shareState(made({ detail: 'None of these items can be shared.', excluded }, 422)), { state: 'none', message: 'None of these items can be shared.', excluded, kept: [] });
   assert.deepEqual(shareState(made({ detail: 'Codex is turned off in Kitden.' }, 409)), { state: 'failed', message: 'Codex is turned off in Kitden.', again: false });
   assert.deepEqual(shareState(made({ detail: 'Choose 1 to 50 items to share.' }, 400)), { state: 'failed', message: 'Choose 1 to 50 items to share.' });
   assert.equal(shareState(null).state, 'failed');
@@ -508,7 +510,7 @@ test('the Kit holds its place with no read; add-many is one update and no reques
   assert.equal(asks.length, 0);
   // The ask carries the picks in order.
   session.ask();
-  assert.deepEqual(asks[0].body, { project: 'p1', client: 'codex', items: session.picked });
+  assert.deepEqual(asks[0].body, { project: 'p1', client: 'codex', items: session.picked, name: '' });
 });
 
 test('remove takes the pick and its public-copy choice; clear takes all; neither asks', async () => {
@@ -559,6 +561,530 @@ test('a new place drops every pick: ids never go to another target', () => {
 test('the Kit limit is the server one', () => {
   const kits = readFileSync(new URL('../../src/kitden/kits.py', import.meta.url), 'utf8');
   assert.match(kits, new RegExp(`^MAX_ITEMS = ${KIT_ITEMS}$`, 'm'));
+});
+
+// A Kit that holds items as they were shared: `kept` rows of a base (a text read from GitHub, or one
+// that a write put there), beside the picks. A pick that was shared has its row there to go back to.
+const fields = (name) => ({ kind: 'skill', name, repo: 'acme/kit-skills', commit: 'a'.repeat(40), path: `skills/${name}` });
+const refRow = (n, name, more = {}) => ({ row: n, kind: 'skill', name, fields: fields(name), ...more });
+const packRow = (n, name, more = {}) => ({ row: n, kind: 'skill', name, files: [{ path: 'SKILL.md', size: 7, text: `${name}\n` }], ...more });
+const [A, B, C] = [1, 2, 3].map(pick);
+const left = (one, reason = 'Too large for one Kit') => ({ item: one.id, reason, download: false, pick: false, unknown: false });
+const asRef = (one, at) => ({ item: one.id, label: null, at });
+const asFiles = (one, at) => ({ item: one.id, files: [{ path: 'SKILL.md', size: 7, text: 'local\n' }], at });
+const docAnswer = (kit, more = {}) => made({ kit, shared: [], excluded: [], packed: [], kept: [], package: false, ...more });
+const nothing = (excluded, kept = []) => made({ detail: 'None of these items can be shared.', excluded, kept }, 422);
+
+// A session on a stand-in route that counts the calls of `rows`; `answer(data)` answers the newest ask.
+function keeping() {
+  const views = [];
+  const { asks, post } = route();
+  const it = { views, asks, moved: 0 };
+  it.session = shareSession({ show: (view) => views.push(view), rows: () => { it.moved += 1; }, post });
+  it.session.hold({ project: 'p1', client: 'codex' });
+  it.answer = async (data) => {
+    asks.at(-1).resolve(data);
+    await settle();
+  };
+  // Ask, answer with `kit`, and take it as what is on GitHub now, with `rows`.
+  it.share = async (kit, more, rows) => {
+    it.session.ask();
+    await it.answer(docAnswer(kit, more));
+    const attempt = it.session.attempt();
+    it.session.settle(attempt, rows);
+    return attempt;
+  };
+  return it;
+}
+// A and B picked and shared: A as a reference (row 1), B as files (row 2).
+async function sharedPair() {
+  const it = keeping();
+  it.session.addMany([A, B]);
+  it.session.setFiles(true);
+  await it.share('AB', { shared: [asRef(A, 1)], packed: [asFiles(B, 2)], package: true }, [refRow(1, A.name), packRow(2, B.name)]);
+  it.views.length = 0;
+  it.asks.length = 0;
+  it.moved = 0;
+  return it;
+}
+// A Kit read from GitHub: `rows`, all kept.
+function opened(...rows) {
+  const it = keeping();
+  it.session.adopt({ text: 'BASE', rows, name: 'Team Kit' });
+  it.moved = 0;
+  return it;
+}
+const names = (session) => session.items.map((id) => (session.kept.get(id) || { name: id }).name);
+
+test('a shared pick that can no longer go returns to its shared row, and no file without it is offered', async () => {
+  const { session, asks, views, answer } = await sharedPair();
+  session.ask();
+  assert.deepEqual([asks[0].body.items, 'base' in asks[0].body, 'keep' in asks[0].body], [[A.id, B.id], false, false]);
+  await answer(docAnswer('A alone', { shared: [asRef(A, 1)], excluded: [left(B, 'Not in this project and client')] }));
+  assert.equal(session.kit, null);
+  assert.deepEqual(views.map((view) => view.state), ['loading', 'loading']);
+  assert.equal(asks.length, 2);
+  assert.deepEqual([asks[1].body.items, asks[1].body.base, asks[1].body.keep], [[A.id], 'AB', [2]]);
+  const [item] = session.items;
+  assert.deepEqual([session.picked, session.items], [[A.id], [item, A.id]]);
+  assert.deepEqual(session.kept.get(item), { ...packRow(2, B.name), why: 'Not in this project and client', in: true });
+  await answer(docAnswer('AB again', { shared: [asRef(A, 1)], kept: [{ ...packRow(2, B.name), at: 2 }], package: true }));
+  assert.equal(session.kit, 'AB again');
+  assert.deepEqual(views.at(-1).kept, [{ ...packRow(2, B.name), at: 2, item }]);
+});
+
+test('the reason stays over reads of the setup, until the item is taken out or the next base', async () => {
+  const back = async () => {
+    const it = await sharedPair();
+    it.session.ask();
+    await it.answer(docAnswer('A alone', { shared: [asRef(A, 1)], excluded: [left(B, 'Not in this project and client')] }));
+    await it.answer(docAnswer('AB again', { shared: [asRef(A, 1)], kept: [{ ...packRow(2, B.name), at: 2 }], package: true }));
+    it.item = it.session.items[0];
+    it.why = () => it.session.kept.get(it.item)?.why;
+    return it;
+  };
+  const it = await back();
+  it.session.read();
+  it.session.read();
+  assert.equal(it.why(), 'Not in this project and client');
+  it.session.remove(it.item);
+  assert.equal(it.why(), undefined);
+  it.session.addMany([{ id: it.item }]);
+  assert.equal(it.why(), undefined);
+  const next = await back();
+  next.session.settle(next.session.attempt(), [refRow(1, A.name), packRow(2, B.name)]);
+  assert.deepEqual([...next.session.kept.values()].map((row) => row.why), [undefined]);
+});
+
+test('the places of the items are said again when a shared pick goes back', async () => {
+  const it = await sharedPair();
+  it.session.ask();
+  assert.equal(it.moved, 0);
+  await it.answer(docAnswer('A alone', { shared: [asRef(A, 1)], excluded: [left(B)] }));
+  assert.equal(it.moved, 1);
+});
+
+test('the places are not said with no base', async () => {
+  const it = keeping();
+  it.session.addMany([A, B]);
+  it.session.remove(A.id);
+  it.session.setFiles(true);
+  it.session.setFiles(false);
+  it.session.ask();
+  await it.answer(docAnswer('B alone', { excluded: [left(B)] }));
+  it.session.clear();
+  assert.equal(it.moved, 0);
+});
+
+test('the same when nothing at all can be shared (422)', async () => {
+  const { session, asks, views, answer } = await sharedPair();
+  session.ask();
+  await answer(nothing([left(A), left(B)]));
+  assert.deepEqual(views.map((view) => view.state), ['loading', 'loading']);
+  assert.deepEqual([asks.length, asks[1].body.items, asks[1].body.base, asks[1].body.keep], [2, [], 'AB', [1, 2]]);
+  assert.deepEqual([session.picked, names(session)], [[], [A.name, B.name]]);
+});
+
+test('a whole-file refusal turns nothing back and asks nothing', async () => {
+  const { session, asks, views, answer } = await sharedPair();
+  session.ask();
+  await answer(nothing([]));
+  assert.deepEqual([asks.length, session.picked, session.kept.size], [1, [A.id, B.id], 0]);
+  assert.deepEqual([views.at(-1).state, session.kit], ['none', null]);
+});
+
+test('a failed, stale or older answer turns nothing back', async () => {
+  const lost = { shared: [asRef(A, 1)], excluded: [left(B)] };
+  const unchanged = (session) => assert.deepEqual([session.picked, session.kept.size, session.kit], [[A.id, B.id], 0, null]);
+  for (const bad of [made({ detail: 'Kitden is busy.', excluded: [left(B)] }, 500), null, docAnswer('x', { ...lost, rescanning: true }), docAnswer('x', { ...lost, scan_failed: true })]) {
+    const { session, asks, answer } = await sharedPair();
+    session.ask();
+    await answer(bad);
+    unchanged(session);
+    assert.equal(asks.length, 1);
+  }
+  // A read of the setup that began after the ask.
+  const late = await sharedPair();
+  late.session.ask();
+  late.session.read();
+  await late.answer(docAnswer('x', lost));
+  unchanged(late.session);
+  assert.equal(late.asks.length, 1);
+  // A newer ask.
+  const older = await sharedPair();
+  older.session.ask();
+  older.session.ask();
+  older.asks[0].resolve(docAnswer('x', lost));
+  await settle();
+  unchanged(older.session);
+  assert.equal(older.asks.length, 2);
+});
+
+test('its files can be read while the next file is being made', async () => {
+  const { session, asks, views, answer } = await sharedPair();
+  session.ask();
+  await answer(docAnswer('A alone', { shared: [asRef(A, 1)], excluded: [left(B)] }));
+  assert.deepEqual([asks.length, views.at(-1).state], [2, 'loading']);
+  const row = session.kept.get(session.items[0]);
+  assert.deepEqual([row.kind, row.name, row.files], ['skill', B.name, packRow(2, B.name).files]);
+});
+
+test('a skill shared as a reference is never packed later; taken out and added again it may be', async () => {
+  const { session, asks, answer } = await sharedPair();
+  session.ask();
+  await answer(docAnswer('x', { packed: [asFiles(A, 1), asFiles(B, 2)], package: true }));
+  assert.equal(session.kit, null);
+  assert.deepEqual([asks.length, asks[1].body.items, asks[1].body.keep], [2, [B.id], [1]]);
+  const [item] = session.items;
+  assert.deepEqual(session.kept.get(item), { ...refRow(1, A.name), in: true });
+  session.remove(item);
+  session.addMany([A]);
+  session.ask();
+  assert.deepEqual([asks[2].body.items, 'keep' in asks[2].body], [[B.id, A.id], false]);
+  await answer(docAnswer('files', { packed: [asFiles(A, 1), asFiles(B, 2)], package: true }));
+  assert.deepEqual([session.kit, asks.length], ['files', 3]);
+});
+
+test('a skill shared as files never becomes a reference later; taken out and added again it may, with a public copy chosen then', async () => {
+  const { session, asks, answer } = await sharedPair();
+  // No public copy is chosen for it while it is the shared pick.
+  assert.equal(session.take(B.id, 'c'.repeat(24)), false);
+  session.ask();
+  assert.equal('chosen' in asks[0].body, false);
+  await answer(docAnswer('x', { shared: [asRef(A, 1), asRef(B, 2)] }));
+  assert.equal(session.kit, null);
+  assert.deepEqual([asks.length, asks[1].body.items, asks[1].body.keep], [2, [A.id], [2]]);
+  const [item] = session.items;
+  assert.deepEqual(session.kept.get(item), { ...packRow(2, B.name), in: true });
+  session.remove(item);
+  session.addMany([B]);
+  assert.equal(session.take(B.id, 'c'.repeat(24)), true);
+  session.ask();
+  assert.deepEqual([asks[2].body.items, asks[2].body.chosen, 'keep' in asks[2].body], [[A.id, B.id], { [B.id]: 'c'.repeat(24) }, false]);
+  await answer(docAnswer('references', { shared: [asRef(A, 1), asRef(B, 2)] }));
+  assert.deepEqual([session.kit, asks.length], ['references', 3]);
+});
+
+test('a public copy chosen for a pick goes with it when it goes back', async () => {
+  const it = keeping();
+  it.session.addMany([A, B]);
+  it.session.take(A.id, 'c'.repeat(24));
+  await it.share('AB', { shared: [asRef(A, 1), asRef(B, 2)] }, [refRow(1, A.name), refRow(2, B.name)]);
+  it.session.ask();
+  assert.deepEqual(it.asks.at(-1).body.chosen, { [A.id]: 'c'.repeat(24) });
+  await it.answer(docAnswer('x', { shared: [asRef(B, 1)], excluded: [left(A)] }));
+  assert.deepEqual([it.asks.at(-1).body.keep, 'chosen' in it.asks.at(-1).body], [[1], false]);
+});
+
+test('the ask after a pick went back never downloads', async () => {
+  const { session, asks, answer } = await sharedPair();
+  session.fetch();
+  assert.equal(asks[0].body.download, true);
+  await answer(docAnswer('x', { shared: [asRef(A, 1)], excluded: [left(B)] }));
+  assert.deepEqual([asks.length, 'download' in asks[1].body], [2, false]);
+});
+
+test('Include files off sends the shared row in its first request, also when a public reference is there now', async () => {
+  const it = await sharedPair();
+  const { session, asks } = it;
+  assert.equal(session.sharesFiles, false);
+  session.setFiles(false);
+  assert.equal(it.moved, 1);
+  session.ask();
+  assert.deepEqual([asks.length, asks[0].body.items, asks[0].body.base, asks[0].body.keep, 'with_files' in asks[0].body], [1, [A.id], 'AB', [2], false]);
+  const [item] = session.items;
+  assert.deepEqual(session.kept.get(item), { ...packRow(2, B.name), in: true });
+  assert.equal(session.sharesFiles, true);
+  // On again: it stays as it was shared.
+  session.setFiles(true);
+  assert.deepEqual([session.items, session.picked], [[item, A.id], [A.id]]);
+  session.remove(item);
+  assert.equal(session.sharesFiles, false);
+});
+
+test('an item taken out and added again has no stored row', async () => {
+  const { session, asks, views, answer } = await sharedPair();
+  session.remove(B.id);
+  session.addMany([B]);
+  session.ask();
+  await answer(docAnswer('A alone', { shared: [asRef(A, 1)], excluded: [left(B)] }));
+  assert.deepEqual([asks.length, session.kit, session.picked, session.kept.size], [1, 'A alone', [A.id, B.id], 0]);
+  assert.equal(views.at(-1).excluded[0].item, B.id);
+});
+
+test('an item taken out and added again while a write runs has no stored row after it', async () => {
+  const it = keeping();
+  it.session.addMany([A, B]);
+  it.session.ask();
+  await it.answer(docAnswer('AB', { shared: [asRef(A, 1), asRef(B, 2)] }));
+  const attempt = it.session.attempt();
+  it.session.remove(B.id);
+  it.session.addMany([B]);
+  it.session.settle(attempt, [refRow(1, A.name), refRow(2, B.name)]);
+  it.session.ask();
+  await it.answer(docAnswer('A alone', { shared: [asRef(A, 1)], excluded: [left(B)] }));
+  assert.deepEqual([it.asks.length, it.session.kit], [2, 'A alone']);
+});
+
+test("a pick with a kept item's name is left out, never swapped", async () => {
+  const it = opened(refRow(1, A.name));
+  const { session, asks, answer } = it;
+  const [item] = session.items;
+  const both = () => docAnswer('kept', { kept: [{ ...refRow(1, A.name), at: 1 }], excluded: [left(A, 'Another item here has this name')] });
+  // Added over it, taken out, added again: the shared item is as it was each time.
+  for (let round = 0; round < 2; round++) {
+    assert.equal(session.addMany([A]), true);
+    session.ask();
+    assert.deepEqual([asks.at(-1).body.items, asks.at(-1).body.base, asks.at(-1).body.keep], [[A.id], 'BASE', [1]]);
+    await answer(both());
+    assert.deepEqual([session.kit, session.items], ['kept', [item, A.id]]);
+    assert.deepEqual(session.kept.get(item), { ...refRow(1, A.name), in: true });
+    it.moved = 0;
+    session.remove(A.id);
+    assert.equal(it.moved, 1);
+    assert.deepEqual(session.items, [item]);
+  }
+  assert.equal(asks.length, 2);
+  // Only the person's own press puts this computer's copy in its place, and another gives it back.
+  session.remove(item);
+  session.addMany([A]);
+  session.ask();
+  assert.deepEqual([asks.at(-1).body.items, 'keep' in asks.at(-1).body], [[A.id], false]);
+  session.remove(A.id);
+  assert.deepEqual([session.items, session.kept.get(item).in], [[], false]);
+  assert.equal(session.addMany([{ id: item }]), true);
+  session.ask();
+  assert.deepEqual([asks.at(-1).body.items, asks.at(-1).body.keep], [[], [1]]);
+});
+
+test('after settle each item has the row of the new text', async () => {
+  const it = opened(refRow(1, B.name));
+  const { session, asks } = it;
+  const [old] = session.items;
+  session.addMany([A]);
+  const before = session.kept;
+  const attempt = await it.share('AB', { shared: [asRef(A, 1)], kept: [{ ...refRow(1, B.name), at: 2 }] }, [refRow(1, A.name), refRow(2, B.name)]);
+  assert.deepEqual(attempt, { text: 'AB', name: 'Team Kit', at: new Map([[old, { row: 2, serial: null }], [A.id, { row: 1, serial: attempt.at.get(A.id).serial }]]) });
+  assert.equal(typeof attempt.at.get(A.id).serial, 'number');
+  assert.deepEqual([session.kit, it.moved > 0, session.name], [null, true, 'Team Kit']);
+  const [item] = session.items;
+  assert.notEqual(item, old);
+  assert.deepEqual(session.kept.get(item), { ...refRow(2, B.name), in: true });
+  // The map of before is as it was.
+  assert.deepEqual([...before], [[old, { ...refRow(1, B.name), in: true }]]);
+  session.ask();
+  assert.deepEqual([asks.at(-1).body.base, asks.at(-1).body.keep, asks.at(-1).body.items], ['AB', [2], [A.id]]);
+  // A goes back to its own new row.
+  await it.answer(docAnswer('x', { kept: [{ ...refRow(2, B.name), at: 1 }], excluded: [left(A)] }));
+  assert.deepEqual([asks.at(-1).body.keep, names(session)], [[1, 2], [A.name, B.name]]);
+});
+
+test('settle leaves a name typed since the press', async () => {
+  const it = opened(refRow(1, A.name));
+  it.session.ask();
+  await it.answer(docAnswer('A', { kept: [{ ...refRow(1, A.name), at: 1 }] }));
+  const attempt = it.session.attempt();
+  it.session.setName('Later');
+  it.session.settle(attempt, [refRow(1, A.name)]);
+  assert.deepEqual([attempt.name, it.session.name], ['Team Kit', 'Later']);
+});
+
+test('a kept row taken out before the press is gone after settle, and its old id does nothing', async () => {
+  const it = opened(refRow(1, A.name), refRow(2, B.name));
+  const { session } = it;
+  const [a, b] = session.items;
+  session.remove(b);
+  await it.share('A', { kept: [{ ...refRow(1, A.name), at: 1 }] }, [refRow(1, A.name)]);
+  assert.deepEqual([names(session), session.kept.size], [[A.name], 1]);
+  const items = session.items;
+  it.views.length = 0;
+  for (const old of [a, b]) {
+    assert.equal(session.addMany([{ id: old }]), false);
+    assert.equal(session.remove(old), false);
+    session.block(old, 'x');
+  }
+  assert.deepEqual([session.items, session.picked, session.blocked.size, it.views.length], [items, [], 0, 0]);
+});
+
+test('a kept item taken out can be put back before a share; clear leaves kept items', () => {
+  const { session, asks } = opened(refRow(1, A.name), packRow(2, B.name));
+  const [a, b] = session.items;
+  session.addMany([C]);
+  assert.equal(session.remove(a), true);
+  assert.deepEqual([session.items, session.kept.get(a).in], [[b, C.id], false]);
+  assert.equal(session.clear(), true);
+  assert.equal(session.clear(), false);
+  assert.deepEqual([session.items, session.picked], [[b], []]);
+  session.ask();
+  assert.deepEqual(asks[0].body.keep, [2]);
+  assert.equal(session.addMany([{ id: a }]), true);
+  assert.equal(session.addMany([{ id: a }]), false);
+  assert.deepEqual([session.items, session.kept.get(a)], [[a, b], { ...refRow(1, A.name), in: true }]);
+});
+
+test('frozen, nothing but the name changes and nothing is asked', async () => {
+  const it = opened(refRow(1, A.name));
+  const { session, asks } = it;
+  const [item] = session.items;
+  session.addMany([B]);
+  session.freeze(true);
+  const before = [session.items, session.files];
+  const views = it.views.length;
+  const tries = [() => session.addMany([C]), () => session.remove(B.id), () => session.remove(item), () => session.clear(), () => session.take(B.id, 'c'.repeat(24)), () => session.setFiles(true), () => session.ask(), () => session.fetch()];
+  for (const act of tries) assert.equal(act(), false, String(act));
+  assert.deepEqual([[session.items, session.files], asks.length, it.views.length], [before, 0, views]);
+  session.setName('Other');
+  assert.equal(session.name, 'Other');
+  session.freeze(false);
+  session.ask();
+  assert.deepEqual([asks.length, asks[0].body.name, 'chosen' in asks[0].body], [1, 'Other', false]);
+});
+
+test('frozen, a shared pick stays, and the file without it is not offered', async () => {
+  const { session, asks, answer } = await sharedPair();
+  session.ask();
+  session.freeze(true);
+  await answer(docAnswer('A alone', { shared: [asRef(A, 1)], excluded: [left(B)] }));
+  assert.deepEqual([asks.length, session.picked, session.kept.size, session.kit, session.attempt()], [1, [A.id, B.id], 0, null, null]);
+  assert.equal(session.setFiles(false), false);
+  assert.deepEqual(session.picked, [A.id, B.id]);
+  session.freeze(false);
+  session.ask();
+  await answer(docAnswer('A alone', { shared: [asRef(A, 1)], excluded: [left(B)] }));
+  assert.deepEqual([asks.length, asks[2].body.keep], [3, [2]]);
+});
+
+test('picks that were shared are sent before new ones', async () => {
+  const it = keeping();
+  const { session, asks } = it;
+  session.addMany([C, B, A]);
+  await it.share('AB', { shared: [asRef(A, 1), asRef(B, 2)], excluded: [left(C)] }, [refRow(1, A.name), refRow(2, B.name)]);
+  session.addMany([pick(4)]);
+  assert.deepEqual(session.picked, [A.id, B.id, C.id, pick(4).id]);
+  session.ask();
+  assert.deepEqual(asks.at(-1).body.items, session.picked);
+});
+
+test('50 counts kept items', () => {
+  const { session } = opened(refRow(1, 'one'), refRow(2, 'two'));
+  const [one] = session.items;
+  const many = Array.from({ length: 48 }, (_, n) => pick(n));
+  assert.equal(session.addMany([...many, pick(100)]), false);
+  assert.equal(session.addMany(many), true);
+  assert.equal(session.addMany([pick(100)]), false);
+  // One taken out makes room for one, and has none itself then.
+  session.remove(one);
+  assert.equal(session.addMany([pick(100)]), true);
+  assert.equal(session.addMany([{ id: one }]), false);
+  assert.equal(session.items.length, 50);
+});
+
+test('a Kit of kept items alone asks for its file', async () => {
+  const { session, asks, views, answer } = opened(refRow(1, A.name), packRow(2, B.name));
+  session.ask();
+  assert.deepEqual(asks.map((ask) => ask.body), [{ project: 'p1', client: 'codex', items: [], name: 'Team Kit', base: 'BASE', keep: [1, 2] }]);
+  await answer(docAnswer('AB', { kept: [{ ...refRow(1, A.name), at: 1 }, { ...packRow(2, B.name), at: 2 }], package: true }));
+  assert.deepEqual([session.kit, views.at(-1).kept.map((row) => row.item)], ['AB', session.items]);
+  // With every one out there is nothing to ask for.
+  for (const item of session.items) session.remove(item);
+  session.ask();
+  assert.equal(asks.length, 1);
+});
+
+test('adopt drops picks, choices and the switch', async () => {
+  const it = await sharedPair();
+  const { session, asks } = it;
+  session.addMany([C]);
+  session.take(C.id, 'c'.repeat(24));
+  session.block(A.id, 'It may hold a secret.');
+  session.setName('Mine');
+  session.ask();
+  session.adopt({ text: 'NEW', rows: [refRow(1, 'other')], name: 'Saved' });
+  assert.deepEqual([session.picked, names(session), session.files, session.name, session.blocked.size, session.sharesFiles], [[], ['other'], false, 'Saved', 0, false]);
+  assert.equal(it.moved > 0, true);
+  // An answer to an ask from before it is dropped, and the kind of work does not rename it.
+  await it.answer(docAnswer('old', {}));
+  session.seedName('Testing');
+  assert.deepEqual([session.kit, session.name], [null, 'Saved']);
+  session.addMany([C]);
+  session.ask();
+  assert.deepEqual(asks.at(-1).body, { project: 'p1', client: 'codex', items: [C.id], name: 'Saved', base: 'NEW', keep: [1] });
+});
+
+test('a blocked item is named while it is in', () => {
+  const { session } = opened(refRow(1, A.name, { blocked: 'It may hold a secret.' }), refRow(2, B.name));
+  const [a, b] = session.items;
+  session.addMany([C]);
+  session.block(b, 'No.');
+  session.block(C.id, 'Not this.');
+  session.block('not-here', 'x');
+  assert.deepEqual([...session.blocked], [[a, 'It may hold a secret.'], [b, 'No.'], [C.id, 'Not this.']]);
+  for (const item of [a, b, C.id]) session.remove(item);
+  assert.equal(session.blocked.size, 0);
+  // The write's word went with the item; the row's own is still true of it.
+  session.addMany([{ id: a }, { id: b }, C]);
+  assert.deepEqual([...session.blocked], [[a, 'It may hold a secret.']]);
+});
+
+test('the ask after a pick went back: a failed, stale or overtaken answer drops nothing', async () => {
+  const back = async () => {
+    const it = await sharedPair();
+    it.session.ask();
+    await it.answer(docAnswer('A alone', { shared: [asRef(A, 1)], excluded: [left(B)] }));
+    assert.deepEqual([it.asks.length, it.asks[1].body.keep], [2, [2]]);
+    return it;
+  };
+  const whole = () => docAnswer('AB', { shared: [asRef(A, 1)], kept: [{ ...packRow(2, B.name), at: 2 }], package: true });
+  for (const bad of [null, made({ detail: 'Kitden is busy.' }, 500), docAnswer('x', { shared: [asRef(A, 1)], rescanning: true })]) {
+    const it = await back();
+    await it.answer(bad);
+    assert.deepEqual([it.session.kit, names(it.session), it.asks.length], [null, [B.name, A.id], 2]);
+    it.session.ask();
+    assert.deepEqual([it.asks[2].body.items, it.asks[2].body.base, it.asks[2].body.keep], [[A.id], 'AB', [2]]);
+    await it.answer(whole());
+    assert.equal(it.session.kit, 'AB');
+  }
+  // Overtaken by a newer ask: only the newest answer counts.
+  const it = await back();
+  it.session.ask();
+  it.asks[1].resolve(docAnswer('older', { shared: [asRef(A, 1)] }));
+  await settle();
+  assert.deepEqual([it.session.kit, names(it.session)], [null, [B.name, A.id]]);
+  await it.answer(whole());
+  assert.equal(it.session.kit, 'AB');
+});
+
+test('settle with a row missing changes nothing', async () => {
+  const it = opened(refRow(1, B.name));
+  const { session, asks } = it;
+  const [old] = session.items;
+  session.addMany([A]);
+  session.ask();
+  await it.answer(docAnswer('AB', { shared: [asRef(A, 1)], kept: [{ ...refRow(1, B.name), at: 2 }] }));
+  const attempt = session.attempt();
+  it.moved = 0;
+  for (const rows of [[], [refRow(1, A.name)], [refRow(2, B.name)]]) assert.equal(session.settle(attempt, rows), false);
+  assert.deepEqual([session.items, session.kit, it.moved], [[old, A.id], 'AB', 0]);
+  session.ask();
+  assert.deepEqual([asks.at(-1).body.base, asks.at(-1).body.keep], ['BASE', [1]]);
+  assert.equal(session.settle(attempt, [refRow(1, A.name), refRow(2, B.name)]), true);
+  assert.deepEqual([names(session), it.moved], [[B.name, A.id], 1]);
+});
+
+test('frozen with the name too, the name stays as it is', () => {
+  const { session } = opened(refRow(1, A.name));
+  session.freeze(true, true);
+  assert.equal(session.setName('Other'), false);
+  assert.equal(session.name, 'Team Kit');
+  session.freeze(false);
+  session.setName('Other');
+  assert.equal(session.name, 'Other');
+});
+
+test('a new place drops kept items too', () => {
+  const { session } = opened(refRow(1, A.name));
+  session.hold({ project: 'p2', client: 'codex' });
+  assert.deepEqual([session.items, session.kept.size], [[], 0]);
 });
 
 // Pick a Kit's missing skills, check their sources, preview them in the tray (kits.js). Only a
@@ -1047,7 +1573,7 @@ test('a missing skill a Kit file carries can be ticked; one that differs cannot'
 // file rows that can be ticked, checked at once with no GitHub words, and read before adding.
 const { checkWords, FROM_FILE, refCount, RUNS } = await import('../../src/kitden/web/static/js/kits.js');
 const { data } = await import('../../src/kitden/web/static/js/store.js');
-const { FILE_NAME, fileCount, FILES_IN, INCLUDE_FILES, kitFileName, NAME_LABEL, nameProblem, nameSeed, sizeWords } = await import('../../src/kitden/web/static/js/kit-share.js');
+const { FILE_NAME, fileCount, FILES_IN, INCLUDE_FILES, kitFileName, NAME_LABEL, nameProblem, nameSeed, NO_NAME, sizeWords, usableName } = await import('../../src/kitden/web/static/js/kit-share.js');
 
 test('the file name is the Kit name in lower case letters and digits', () => {
   assert.equal(kitFileName('Code review'), 'kitden-kit-code-review.json');
@@ -1093,51 +1619,146 @@ test('the name rule answers as the server for each name in the shared table', ()
   for (const [name, problem] of table) assert.equal(nameProblem(name), problem, JSON.stringify(name));
 });
 
-test('a name the rule refuses names no file and seeds no name', () => {
+test('the name starts as the kind of work, never as the project\'s folder', () => {
   const real = data.projects;
-  data.projects = [{ id: 'p1', path: '/home/me/work/mode=dev token=sample1234' }];
+  data.projects = [{ id: 'p1', path: '/home/me/work/acme-merger' }];
   try {
-    assert.equal(nameSeed('mode=dev token=sample1234', 'p1'), '');
+    assert.equal(nameSeed('UI & design'), 'UI & design');
+    // An empty Kit, also where a caller still names the project.
+    assert.equal(nameSeed(''), '');
     assert.equal(nameSeed('', 'p1'), '');
-    assert.equal(nameSeed('token: none, build=v2abc12345', 'p1'), 'token: none, build=v2abc12345');
+    assert.equal(nameSeed('ghp_' + 'c'.repeat(36)), '');
   } finally {
     data.projects = real;
   }
 });
 
-test('the name starts as the task, else a known project, never an id or a refused name', () => {
-  const real = data.projects;
-  data.projects = [{ id: 'p1', path: '/home/me/work/website' }];
-  try {
-    assert.equal(nameSeed('UI & design', 'p1'), 'UI & design');
-    assert.equal(nameSeed('', 'p1'), 'website');
-    assert.equal(nameSeed('', 'p0000000000000a9'), '');
-    assert.equal(nameSeed('ghp_' + 'c'.repeat(36), 'p1'), '');
-  } finally {
-    data.projects = real;
-  }
+test('the usable name is trimmed and composed, or empty', () => {
+  assert.equal(usableName('  Code review '), 'Code review');
+  assert.equal(usableName('Cafe\u0301'), 'Caf\u00e9');
+  for (const none of ['', '   ', '!!!', 'a'.repeat(61), 'mode=dev token=sample1234']) assert.equal(usableName(none), '', none);
 });
 
 const PACKAGE = '{\n  "format": "kitden-kit-with-files",\n  "version": 1,\n  "name": "website",\n  "kit": {"version": 1, "items": [{"kind": "skill", "name": "review", "repo": "demo-owner/review-skills", "commit": "c0ffee0000000000000000000000000000000000", "path": "skills/review"}]},\n  "skills": []\n}\n';
 const PACKED = [{ item: ids.private, files: [{ path: 'SKILL.md', size: 12, text: '<b>hi</b>\n' }] }];
 const packAnswer = (more = {}) => made({ kit: PACKAGE, shared: [{ item: ids.review, label: null }], excluded: [], packed: PACKED, package: true, ...more });
 
-test('shareSession sends with_files and name only when on', async () => {
-  const { asks, session } = sharing();
-  session.hold({ project: 'p1', client: 'claude_code' });
-  session.addMany([item.review]);
+// A session with a Kit of one skill, and `answered(answer)`: asked once more, with that answer in.
+function naming() {
+  const it = sharing();
+  it.session.hold({ project: 'p1', client: 'claude_code' });
+  it.session.addMany([item.review]);
+  it.answered = async (answer) => {
+    it.session.ask();
+    it.asks.at(-1).resolve(answer);
+    await settle();
+  };
+  return it;
+}
+const plainAnswer = () => made({ kit: KIT, shared: [{ item: ids.review, label: null }], excluded: [], packed: [], package: false });
+
+test('shareSession sends with_files only when on', async () => {
+  const { asks, session } = naming();
   assert.equal(session.files, false);
-  session.seedName('website');
+  session.seedName('Testing');
   session.ask();
-  assert.deepEqual(asks[0].body, { project: 'p1', client: 'claude_code', items: [ids.review] });
+  assert.deepEqual(asks[0].body, { project: 'p1', client: 'claude_code', items: [ids.review], name: 'Testing' });
   session.setFiles(true);
   session.ask();
-  assert.deepEqual(asks[1].body, { project: 'p1', client: 'claude_code', items: [ids.review], with_files: true, name: 'website' });
+  assert.deepEqual(asks[1].body, { project: 'p1', client: 'claude_code', items: [ids.review], with_files: true, name: 'Testing' });
   session.fetch();
   assert.deepEqual([asks[2].body.with_files, asks[2].body.download], [true, true]);
   session.setFiles(false);
   session.ask();
-  assert.deepEqual(Object.keys(asks[3].body), ['project', 'client', 'items']);
+  assert.deepEqual(Object.keys(asks[3].body).sort(), ['client', 'items', 'name', 'project']);
+});
+
+test('every request holds the name', () => {
+  const { asks, session } = naming();
+  session.ask();
+  session.setName('Docs');
+  session.ask();
+  session.fetch();
+  session.setFiles(true);
+  session.ask();
+  session.setFiles(false);
+  session.ask();
+  session.setName('');
+  session.ask();
+  assert.deepEqual(asks.map((ask) => ask.body.name), ['', 'Docs', 'Docs', 'Docs', 'Docs', '']);
+});
+
+test('a decomposed name and one with spaces are sent trimmed and composed', () => {
+  const { asks, session } = naming();
+  session.setName('  Cafe\u0301 kit ');
+  session.ask();
+  assert.equal(asks[0].body.name, 'Caf\u00e9 kit');
+  // What the person typed stays as typed.
+  assert.equal(session.name, '  Cafe\u0301 kit ');
+});
+
+test('the placeholder is never sent', () => {
+  assert.equal(NO_NAME, 'Kitden Kit');
+  assert.match(BUILDER_SOURCE, /name\.placeholder = NO_NAME;/);
+  const { asks, session } = naming();
+  session.seedName(nameSeed(''));
+  session.ask();
+  session.setFiles(true);
+  session.ask();
+  assert.equal(session.name, '');
+  assert.ok(!JSON.stringify(asks.map((ask) => ask.body)).includes(NO_NAME));
+});
+
+test('a rename of a Kit with files asks again with the switch off', async () => {
+  const { asks, session, answered } = naming();
+  await answered(packAnswer());
+  assert.equal(session.files, false);
+  assert.equal(session.setName('Docs'), true);
+  assert.equal(session.kit, null);
+  session.ask();
+  assert.equal(asks[1].body.name, 'Docs');
+  // One still being made, or one that failed, too.
+  assert.equal(session.setName('Docs 2'), true);
+  await answered(made({ detail: 'Kitden is busy.' }, 500));
+  assert.equal(session.setName('Docs 3'), true);
+});
+
+test('a rename of a Kit with references only asks nothing', async () => {
+  const { session, answered } = naming();
+  for (const files of [false, true]) {
+    session.setFiles(files);
+    await answered(plainAnswer());
+    assert.equal(session.setName(`Docs ${files}`), false);
+    assert.equal(session.kit, KIT);
+  }
+});
+
+test('a change that leaves the usable name as it was asks nothing', async () => {
+  const { session, answered } = naming();
+  session.setName('Docs');
+  await answered(packAnswer());
+  assert.equal(session.setName(' Docs '), false);
+  assert.equal(session.kit, PACKAGE);
+  assert.equal(session.name, ' Docs ');
+  // Refused and empty are the same to the file: no name.
+  session.setName('!!!');
+  await answered(packAnswer());
+  assert.equal(session.setName(''), false);
+});
+
+test('a shorter name asks again after the whole file was refused', async () => {
+  const { session, answered } = naming();
+  session.setName('A long name');
+  await answered(made({ detail: 'The Kit is too large.', excluded: [] }, 422));
+  assert.equal(session.setName('A'), true);
+});
+
+test('a refused name blocks Share link, an empty one does not', () => {
+  const { session } = naming();
+  for (const [name, ok] of [['', true], ['  ', true], ['Docs', true], ['a'.repeat(61), false], ['!!!', false], ['token: abc12345xyz', false]]) {
+    session.setName(name);
+    assert.equal(session.nameOk, ok, name);
+  }
 });
 
 test('toggling Include files drops the document until the new answer', async () => {
@@ -1190,7 +1811,7 @@ test('a rename of a package drops it and asks again; of a plain Kit it only name
   assert.equal(session.kit, KIT);
   assert.equal(session.name, 'Docs');
   // Once edited, a seed does not replace it.
-  session.seedName('website');
+  session.seedName('Testing');
   assert.equal(session.name, 'Docs');
   session.setFiles(true);
   session.ask();
@@ -1223,18 +1844,18 @@ test('after a refused name, a new name asks again', async () => {
   asks[0].resolve(made({ detail: 'The request is not valid.' }, 400));
   await settle();
   assert.equal(session.setName('Other name'), true);
-  // With the switch off, a failed answer is not about the name.
+  // With the switch off too: every request holds the name.
   session.setFiles(false);
   session.ask();
   asks[1].resolve(made({ detail: 'The request is not valid.' }, 400));
   await settle();
-  assert.equal(session.setName('Third'), false);
+  assert.equal(session.setName('Third'), true);
 });
 
 test('a retry keeps the name the person typed', async () => {
   const { asks, session } = sharing();
   session.hold({ project: 'p1', client: 'claude_code' });
-  session.seedName('website');
+  session.seedName('Testing');
   session.setName('Mine');
   session.addMany([item.review]);
   session.setFiles(true);
@@ -1243,7 +1864,7 @@ test('a retry keeps the name the person typed', async () => {
   await settle();
   session.ask();
   assert.equal(asks[1].body.name, 'Mine');
-  session.seedName('website');
+  session.seedName('Testing');
   assert.equal(session.name, 'Mine');
 });
 
@@ -1349,221 +1970,30 @@ test('the comparison shows a package\'s name and clears it', async () => {
   assert.equal(views.at(-1).name, undefined);
 });
 
-// --- Share link: the person's own gh makes a secret gist; the page copies its address ----------
+// --- Share link: the words, and what counts as a gist's address (the press: kit-saved.test.mjs) ---
 
-const { COPY_AGAIN, gistLink, LINK_COPIED, LINK_COPIED_LATEST, LINK_FACT, LINK_STALE, linkSharing, linkSession, linkState, NOT_COPIED, OPEN_GITHUB, SHARE_LINK } = await import('../../src/kitden/web/static/js/kit-share.js');
-const GIST_LINK = `https://gist.github.com/someone/0123456789abcdef0123/${'a'.repeat(40)}`;
-const NEWEST_LINK = 'https://gist.github.com/someone/0123456789abcdef0123';
-const UNSURE = 'Could not tell whether the link was made. Check your GitHub gists before trying again.';
-
-// A Share link session on a stand-in route and clipboard: each ask and copy waits for the test.
-function linking() {
-  const views = [];
-  const { asks, post } = route();
-  const copies = [];
-  const copy = (text) => new Promise((resolve, reject) => copies.push({ text, resolve, reject }));
-  let kit = KIT;
-  const session = linkSession({ show: (view) => views.push(view), post, copy, kit: () => kit });
-  return { views, asks, copies, session, setKit: (text) => { kit = text; } };
-}
+const { gistLink, LINK_COPIED, LINK_FACT, NOT_COPIED, OPEN_GITHUB, SHARE_LINK } = await import('../../src/kitden/web/static/js/kit-share.js');
+const GIST_LINK = 'https://gist.github.com/someone/0123456789abcdef0123';
 
 test('the Share link words are the pinned ones', () => {
   assert.deepEqual(
-    [SHARE_LINK, LINK_FACT, LINK_COPIED, LINK_COPIED_LATEST, NOT_COPIED, COPY_AGAIN, OPEN_GITHUB, LINK_STALE],
-    ['Share link', 'Saves to your GitHub account. Anyone with the link can read it.', 'Link copied', 'Link copied · latest version', 'Could not copy', 'Copy again', 'Open on GitHub', 'A link was made for an earlier version of this Kit.'],
+    [SHARE_LINK, LINK_FACT, LINK_COPIED, NOT_COPIED, OPEN_GITHUB],
+    ['Share link', 'Sends the Kit name and contents to GitHub. Anyone with the link can read them.', 'Link copied', 'Could not copy', 'Open on GitHub'],
   );
 });
 
 test('only a gist address is taken as the link', () => {
-  assert.equal(gistLink('https://gist.github.com/someone/0123456789abcdef0123'), 'https://gist.github.com/someone/0123456789abcdef0123');
   assert.equal(gistLink(GIST_LINK), GIST_LINK);
+  assert.equal(gistLink(`${GIST_LINK}/${'a'.repeat(40)}`), `${GIST_LINK}/${'a'.repeat(40)}`);
   for (const bad of ['https://example.com/x', 'javascript:alert(1)', 'https://gist.github.com/someone/0123456789abcdef0123/x', ' https://gist.github.com/a/1', 'https://gist.github.com.evil/a/1', 7, null]) assert.equal(gistLink(bad), null, String(bad));
-  assert.deepEqual(linkState(made({ detail: 'The GitHub CLI is not signed in.', help: 'gh auth login' }, 409)), { state: 'failed', message: 'The GitHub CLI is not signed in.', help: 'gh auth login' });
-  assert.deepEqual(linkState(made({ detail: 'Could not make the link.' }, 502)), { state: 'failed', message: 'Could not make the link.', help: null });
-  // An answer that does not say what happened may follow a gist that was made: check first.
-  for (const answer of [made({ link: 'https://example.com/x' }), made({}, 502), made({}, 500), { ok: false, status: 0, data: null }, null]) {
-    assert.deepEqual(linkState(answer), { state: 'failed', message: UNSURE, help: null }, JSON.stringify(answer));
+});
+
+test('the name as a request takes it: none, or null for one that is refused', () => {
+  const kit = shareSession({ show: () => {}, post: () => assert.fail('sent') });
+  for (const [typed, named] of [['', ''], ['  ', ''], [' Team Kit ', 'Team Kit'], ['...', null], ['password=hunter2abc99', null]]) {
+    kit.setName(typed);
+    assert.equal(kit.named, named, typed);
   }
-});
-
-test('a link with no revision says it shows the latest version', async () => {
-  const { views, asks, copies, session } = linking();
-  session.press();
-  asks[0].resolve(made({ link: NEWEST_LINK }));
-  await settle();
-  copies[0].resolve();
-  await settle();
-  assert.deepEqual(views.at(-1), { state: 'made', link: NEWEST_LINK, message: LINK_COPIED_LATEST });
-  session.again();
-  copies[1].resolve();
-  await settle();
-  assert.deepEqual(views.at(-1), { state: 'made', link: NEWEST_LINK, message: LINK_COPIED_LATEST });
-});
-
-test('a Share link answer after the Kit went copies and shows nothing', async () => {
-  for (const answer of [made({ link: GIST_LINK }), made({ detail: 'Kitden is busy. Try again when it is done.' }, 409), null]) {
-    const { views, asks, copies, session } = linking();
-    session.press();
-    session.drop();
-    assert.deepEqual(views.at(-1), { state: 'idle' });
-    // The press is still out on the page: another Kit's press sends nothing meanwhile.
-    assert.ok(linkSharing());
-    const other = linking();
-    await Promise.race([other.session.press(), settle()]);
-    assert.equal(other.asks.length, 0);
-    const shown = views.length;
-    asks[0].resolve(answer);
-    await settle();
-    assert.equal(linkSharing(), null);
-    assert.deepEqual([copies.length, views.length], [0, shown], JSON.stringify(answer));
-    session.again();
-    assert.equal(copies.length, 0);
-    other.session.press();
-    assert.equal(other.asks.length, 1);
-    other.asks[0].resolve(null);
-    await settle();
-  }
-});
-
-test('the uncertain Share link words are the server ones', () => {
-  const server = readFileSync(new URL('../../src/kitden/kit_link.py', import.meta.url), 'utf8');
-  const page = readFileSync(new URL('../../src/kitden/web/static/js/kit-share.js', import.meta.url), 'utf8');
-  const said = /^const LINK_UNSURE = "([^"]+)";$/m.exec(page);
-  assert.ok(said, 'LINK_UNSURE in kit-share.js');
-  assert.ok(server.includes(`\nGH_UNSURE = "${said[1]}"\n`), said[1]);
-  assert.equal(said[1], UNSURE);
-});
-
-test('Link copied only after the copy worked', async () => {
-  const { views, asks, copies, session } = linking();
-  session.press();
-  assert.deepEqual(asks.map((a) => [a.url, a.body]), [['/api/kits/link', { text: KIT }]]);
-  assert.equal(views.at(-1).state, 'asking');
-  asks[0].resolve(made({ link: GIST_LINK }));
-  await settle();
-  assert.deepEqual(copies.map((c) => c.text), [GIST_LINK]);
-  assert.ok(!views.some((v) => v.message === LINK_COPIED));
-  copies[0].resolve();
-  await settle();
-  assert.deepEqual(views.at(-1), { state: 'made', link: GIST_LINK, message: LINK_COPIED });
-  // Copy again copies the same address, and says so only once it worked.
-  session.again();
-  assert.deepEqual(copies.map((c) => c.text), [GIST_LINK, GIST_LINK]);
-  copies[1].resolve();
-  await settle();
-  assert.deepEqual(views.at(-1), { state: 'made', link: GIST_LINK, message: LINK_COPIED });
-});
-
-test('clipboard failure says Could not copy', async () => {
-  const { views, asks, copies, session } = linking();
-  session.press();
-  asks[0].resolve(made({ link: GIST_LINK }));
-  await settle();
-  copies[0].reject(new Error('denied'));
-  await settle();
-  assert.deepEqual(views.at(-1), { state: 'made', link: GIST_LINK, message: NOT_COPIED });
-  // A copy that throws at once says the same.
-  const thrown = [];
-  const quick = linkSession({ show: (v) => thrown.push(v), post: async () => made({ link: GIST_LINK }), copy: () => { throw new Error('no clipboard'); }, kit: () => KIT });
-  await quick.press();
-  assert.deepEqual(thrown.at(-1), { state: 'made', link: GIST_LINK, message: NOT_COPIED });
-});
-
-test('a double press sends once', async () => {
-  const { asks, copies, session } = linking();
-  session.press();
-  session.press();
-  assert.equal(asks.length, 1);
-  asks[0].resolve(made({ link: GIST_LINK }));
-  await settle();
-  copies[0].resolve();
-  await settle();
-  // A later press is a new one.
-  session.press();
-  assert.equal(asks.length, 2);
-  asks[1].resolve(null);
-  await settle();
-  // With no document shown, a press sends nothing.
-  const none = linkSession({ show: () => {}, post: () => assert.fail('sent'), copy: () => assert.fail('copied'), kit: () => null });
-  await none.press();
-});
-
-test('a late answer for an earlier Kit copies nothing', async () => {
-  // The document changed while the link was made.
-  const one = linking();
-  one.session.press();
-  one.setKit(PACKAGE);
-  one.asks[0].resolve(made({ link: GIST_LINK }));
-  await settle();
-  assert.deepEqual(one.copies, []);
-  assert.deepEqual(one.views.at(-1), { state: 'stale', message: LINK_STALE });
-  // The page drew another answer meanwhile, with the same text.
-  const two = linking();
-  two.session.press();
-  two.session.reset();
-  two.asks[0].resolve(made({ link: GIST_LINK }));
-  await settle();
-  assert.deepEqual(two.copies, []);
-  assert.deepEqual(two.views.at(-1), { state: 'stale', message: LINK_STALE });
-  // A new document drops what was shown, and Copy again copies nothing then.
-  const three = linking();
-  three.session.press();
-  three.asks[0].resolve(made({ link: GIST_LINK }));
-  await settle();
-  three.copies[0].resolve();
-  await settle();
-  three.session.reset();
-  assert.deepEqual(three.views.at(-1), { state: 'idle' });
-  three.session.again();
-  assert.equal(three.copies.length, 1);
-  // A copy that ends after the document changed says nothing.
-  const four = linking();
-  four.session.press();
-  four.asks[0].resolve(made({ link: GIST_LINK }));
-  await settle();
-  four.session.reset();
-  four.copies[0].resolve();
-  await settle();
-  assert.deepEqual(four.views.at(-1), { state: 'idle' });
-});
-
-test('the word of a link for an earlier Kit stays until the next press or the end of the Kit', async () => {
-  const { views, asks, session, setKit } = linking();
-  const stale = { state: 'stale', message: LINK_STALE };
-  session.press();
-  setKit(null);
-  asks[0].resolve(made({ link: GIST_LINK }));
-  await settle();
-  assert.deepEqual(views.at(-1), stale);
-  // The next views of the Kit: the gist is still in the person's account, so the line stays.
-  session.reset();
-  setKit(PACKAGE);
-  session.reset();
-  assert.deepEqual(views.at(-1), stale);
-  // The next press takes it away, and a view after it is an ordinary one.
-  session.press();
-  assert.deepEqual(views.at(-1), { state: 'asking' });
-  asks[1].resolve(made({ detail: 'Could not make the link.' }, 502));
-  await settle();
-  session.reset();
-  assert.deepEqual(views.at(-1), { state: 'idle' });
-  // The end of the Kit takes it away too.
-  session.press();
-  setKit(KIT);
-  asks[2].resolve(made({ link: GIST_LINK }));
-  await settle();
-  assert.deepEqual(views.at(-1), stale);
-  session.drop();
-  assert.deepEqual(views.at(-1), { state: 'idle' });
-  session.reset();
-  assert.deepEqual(views.at(-1), { state: 'idle' });
-});
-
-test('the page puts the link in as text and an address only, and never in the demo', () => {
-  const source = readFileSync(new URL('../../src/kitden/web/static/js/kit-share.js', import.meta.url), 'utf8');
-  assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML/.test(source));
-  assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML/.test(BUILDER_SOURCE));
-  assert.match(BUILDER_SOURCE, /link\.hidden = [^;]*data\.demo/);
 });
 
 // --- Open a Kit link: the server reads the one file a gist link names; the page compares it ---

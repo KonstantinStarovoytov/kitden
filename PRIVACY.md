@@ -88,20 +88,20 @@ nothing from it.
 - To make a Kit, the items you choose in one project and client, Kitden's change records and its
   catalog files. On the **Kits** page the picked items' ids go to Kitden on this computer after
   each change of the picks, of a public copy you chose or of **Include files**, and each time
-  Kitden reads the setup again (a rescan, a change you apply). With **Include files** on, a
-  rename can send them again. **Try again** sends them again, and **Download from GitHub** sends
-  them with your yes to contact GitHub. Made without files, the file lists only public
-  references: a skill's name, GitHub repository, commit and folder, a plugin's name and
-  repository, and an Official MCP Registry name. It holds no local path, address, command,
-  secret, setting or private name; an item without a public reference is left out, with the
-  reason. With **Include files** on, the request also holds that choice and the Kit's name; when
-  skills were packed, the file also holds the name and their text, and you can read that text on
-  the page before you save. Those texts can hold local paths and other private material: Kitden
-  leaves out a skill that looks like it holds a secret or names a path in a named home folder
-  (like `/Users/<name>/`), but the secret check is a guess, so read the files before you share.
-  The name, if any, is also in the saved file's name. A Kit you build on the **Kits** page
-  stays in that tab's memory only: it is not written or logged, and a reload ends it. The Kit file
-  is saved only when you press **Download**, and sent only when you press **Share link**.
+  Kitden reads the setup again (a rescan, a change you apply). A rename can send them again. **Try
+  again** sends them again, and **Download from GitHub** sends them with your yes to contact
+  GitHub. Made without files, the file lists only public references: a skill's name, GitHub
+  repository, commit and folder, a plugin's name and repository, and an Official MCP Registry
+  name. It holds no local path, address, command, secret, setting or private name; an item without
+  a public reference is left out, with the reason. The request also holds the Kit's name and
+  whether **Include files** is on; when skills were packed, the file also holds the name and their
+  text, and you can read that text on the page before you save. Those texts can hold local paths
+  and other private material: Kitden leaves out a skill that looks like it holds a secret or names
+  a path in a named home folder (like `/Users/<name>/`), but the secret check is a guess, so read
+  the files before you share. The name, if any, is also in the saved file's name. A Kit you build
+  on the **Kits** page stays in that tab's memory only: it is not written or logged, and a reload
+  ends it. The Kit file is saved only when you press **Download**, and sent only when you press
+  **Share link**, **Update** or **Share as new**.
 
 ## What stays on your computer
 
@@ -196,14 +196,27 @@ nothing from it.
   after a restart the check runs again on the kept copy. An add made from it is an ordinary
   change: its record keeps the check's id and the project, as any add keeps its request. Never
   in the demo.
-- When you press **Share link**, Kitden runs your `gh`, which sends this Kit file to GitHub as
-  a secret gist in your account. Anyone with its address can read it. Kitden does not read or
-  keep your GitHub token, and turns off `gh`'s usage reports for these runs. It then asks `gh`
-  for the gist's newest revision at that moment, to put it in the link. The file is sent as the
-  page shows it, after Kitden checks it again for anything that looks like a secret (a guess).
-  Of what `gh` prints, Kitden shows only the gist's address, once it has a gist address's shape;
-  nothing else `gh` prints is shown, kept or logged. Kitden keeps no link; your clipboard holds
-  it after the copy. Never in the demo.
+- When you press **Share link**, Kitden runs your `gh`, as you: it says the number and login of
+  the account that is signed in, then sends this Kit file to GitHub as a secret gist in that
+  account. The Kit's name goes with it as the gist's description, also for a Kit without files; a
+  Kit with no name is called "Kitden Kit" there. Anyone with the gist's address can read both.
+  Kitden does not read or keep your GitHub token, and turns off `gh`'s usage reports for these
+  runs. The file is sent as the page shows it, after Kitden checks it and the name again for
+  anything that looks like a secret (a guess). Then Kitden asks `gh` for the gist's facts (its
+  owner, whether it is public, its description, date, files and revisions), and
+  `gist.githubusercontent.com` for its file, with no sign-in, to see that the gist is the one it
+  sent. The page gets the gist's address, the account's number, the description, the date and the
+  revision, and holds them in memory while it is open; nothing else `gh` prints is shown, and
+  none of it is written to disk or logged. The link names no revision: it shows the gist's newest
+  version. Your clipboard holds it after the copy. **Share as new** does the same with a new
+  gist, in the account that `gh` is signed in to now. Never in the demo.
+- When you press **Update** on a Kit you shared, Kitden runs your `gh`, as you, to put the Kit file
+  and its name in the same gist. Before and after, it asks `gh` for the gist's facts and
+  `gist.githubusercontent.com` for its file, with no sign-in.
+  **Load from GitHub** only reads the same. GitHub keeps the earlier versions. Nothing of it is written to
+  disk or logged. Never in the demo.
+- **Delete…** on a Kit you shared only asks. When you press **Delete** in its question, Kitden makes
+  the same reads, then runs your `gh`, as you, to remove the gist.
 - When you open a Kit link, Kitden asks `gist.githubusercontent.com` for that gist's
   `kitden-kit.json`, with no sign-in. The request carries the gist's user name, id and revision
   only. If you open it with `kitden open <link>`, your shell history keeps that command, and
