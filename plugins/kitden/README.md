@@ -108,9 +108,9 @@ not read.
 
 The page that `open` starts can also make and compare a Kit file (`kitden-kit-<name>.json`), a
 list of public skills, plugins and servers (the page makes one from skills and plugins; servers
-cannot be shared from it yet). With **Include files** on, or after **Use local** on a shared skill,
-it also reads the text of your own skills you pick and puts it in the file; you can read it on the
-page before you save or share.
+cannot be shared from it yet). With **Include files** on it also reads the text of your own
+skills you pick and puts it in the file; **Use local** does so for one shared skill. You can read
+the text on the page before you save or share.
 **Share link** runs your own `gh` to put that file in a secret gist in your GitHub account;
 **Update** changes the same gist and **Delete** removes it. Anyone with the link can read it, and
 Kitden never reads your GitHub token. Opening a Kit link
