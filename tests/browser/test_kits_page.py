@@ -4283,18 +4283,19 @@ def test_a_held_row_keeps_a_line_for_its_button_in_a_narrow_window(tab, sender):
     assert below.evaluate("n => n.offsetTop") == top
 
 
-def test_a_rows_own_reason_is_whole_in_a_narrow_window(tab, sender):
+def test_a_rows_own_reason_is_whole_in_a_narrow_window(tab, sender, monkeypatch):
     """It wraps beside the server's words, and no row moves when the pick goes out."""
+    one_read_a_scan(tab, monkeypatch)  # a second one would make the rows again under the measures
     second_copy(tab, sender)
     tab.set_viewport_size({"width": 390, "height": 844})
     settings = sender.home / ".claude/settings.json"
     # The copy that loads is off too: the row says so, beside the server's words for the pick.
     edit_json(settings, lambda d: d.update({"skillOverrides": {"twocopy": "off"}}))
-    with tab.expect_response(lambda r: r.url.endswith(EXPORT)):
+    with tab.expect_response(MAP), tab.expect_response(lambda r: r.url.endswith(EXPORT)):
         tab.locator("#rescan").click()
     expect(words(tab, "twocopy")).not_to_have_text("")
     note = tab.locator("#main .kit-row-note > .mirror-note")
-    expect(note).to_have_count(1)
+    expect(note).to_have_count(1)  # the rows of that read are drawn
     long = "Another skill with this name loads here instead of this one"
     note.evaluate("(node, long) => { node.textContent = long; }", long)
     assert note.evaluate("n => n.scrollWidth <= n.clientWidth && n.scrollHeight <= n.clientHeight")
