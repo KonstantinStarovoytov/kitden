@@ -452,7 +452,7 @@ function footNodes(kit, all) {
   const line = el("p", "muted kit-room-line");
   line.setAttribute("aria-live", "polite");
   const files = switchNode(false, () => {
-    if (saver.paused) return;
+    if (!same() || saver.paused) return;
     session.setFiles(!session.files);
     askAgain(kit);
   }, null, INCLUDE_FILES);
@@ -460,6 +460,8 @@ function footNodes(kit, all) {
   const filesWords = el("span", null, INCLUDE_FILES);
   const filesLabel = el("label", "kit-files-switch");
   filesLabel.append(files, filesWords);
+  // On the label: a press on the words starts there, and one on the switch comes up to it.
+  const same = samePress(filesLabel, session);
   // A mouse press takes only the file that was there when the button went down: another one came under
   // the press, unseen. A press by keys has no `detail`. A name the rule refuses names no file.
   let down = null;

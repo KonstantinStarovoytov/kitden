@@ -567,10 +567,11 @@ test('a group press and Select all over rows of before leave the shared item in'
   }
 });
 
-// The mouse goes down on `key`: no draw until the release.
+// The mouse goes down on `key`, and what holds it hears that too: no draw until the release.
 function mouseDown(it, key) {
   heard.pointerdown({ button: 0 });
-  it.find(key).listeners.pointerdown?.({ button: 0 });
+  const node = it.find(key);
+  for (const part of [node, it.part((one) => one.children.includes(node))]) part.listeners.pointerdown?.({ button: 0 });
 }
 
 const lintRow = { row: 1, kind: 'skill', name: 'lint', files: [{ path: 'SKILL.md', size: 3, text: 'abc' }] };
@@ -642,6 +643,23 @@ test('a press on many rows, held while the Kit is loaded, adds and takes out not
       assert.deepEqual(session.items, ['kept:skill:lint']);
       await it.press(key);
       assert.deepEqual(session.items, ['kept:skill:lint', 's-tidy']);
+    });
+  }
+});
+
+test('a press on Include files, held while the Kit is loaded, leaves the switch as the load set it', async (t) => {
+  for (const on of [true, false]) {
+    await t.test(on ? 'on' : 'off', async (t) => {
+      const it = await lintShared(t);
+      const { session } = it.kit;
+      const key = 'kits:files';
+      if (on) await it.press(key);
+      assert.equal(session.files, on);
+      await loadUnder(it, [lintRow], key);
+      await release(it, key);
+      assert.equal(session.files, false);
+      await it.press(key);
+      assert.equal(session.files, true);
     });
   }
 });
