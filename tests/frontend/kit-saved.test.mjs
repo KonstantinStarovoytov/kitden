@@ -153,10 +153,10 @@ async function comparing() {
   };
   const text = it.saver.saved.text;
   await open(text);
-  Object.assign(it, { project: 'p1', client: 'codex', differs: new Map(), comparing: null, compares: [] });
+  Object.assign(it, { project: 'p1', client: 'codex', differs: new Set(), comparing: null, compares: [] });
   it.compare = () => page.compareKept(it, (url, body) => new Promise((resolve, reject) => it.compares.push({ url, body, resolve, reject })));
   // What the page shows, by name; and an answer to the ask `n` that calls every row `key`.
-  it.marks = () => [...it.differs].map(([item, words]) => [it.nameOf(item), words]);
+  it.marks = () => [...it.differs].map(it.nameOf);
   it.says = async (n, key) => {
     it.compares.at(n).resolve(ok({ rows: [1, 2].map((ordinal) => ({ ordinal, key })) }));
     await settle();
@@ -172,10 +172,13 @@ test('this computer\'s copies are compared with the text of the base, by row', a
   assert.deepEqual(it.compares.map(({ url, body }) => [url, body]), [['/api/kits/compare', { project: 'p1', client: 'codex', text: it.text }]]);
   it.compares[0].resolve(ok({ rows: [{ ordinal: 1, key: 'edits' }, { ordinal: 2, key: 'here' }] }));
   assert.equal(await marked, true);
-  assert.deepEqual(it.marks(), [['a', 'Local copy differs']]);
+  assert.deepEqual(it.marks(), ['a']);
+  it.compare();
+  await it.says(-1, 'yours');
+  assert.deepEqual(it.marks(), ['a', 'b']);
   it.compare();
   await it.says(-1, 'source');
-  assert.deepEqual(it.marks(), [['a', 'Different local source'], ['b', 'Different local source']]);
+  assert.deepEqual(it.marks(), []);
   // One that fails leaves no mark of before.
   for (const fails of [(ask) => ask.resolve(no('busy', 'x')), (ask) => ask.reject(new Error('x')), (ask) => ask.resolve(null)]) {
     it.compare();
@@ -187,7 +190,7 @@ test('this computer\'s copies are compared with the text of the base, by row', a
   }
   // With nothing kept nothing is asked.
   const plain = await shared(['a']);
-  Object.assign(plain, { differs: new Map() });
+  Object.assign(plain, { differs: new Set() });
   assert.equal(await W.compareKept(plain, () => assert.fail('asked')), false);
 });
 
@@ -199,12 +202,12 @@ test('an old comparison is dropped after a new base, client or scan', async () =
   it.compare();
   await it.says(0, 'edits');
   assert.deepEqual(it.marks(), []);
-  await it.says(1, 'source');
+  await it.says(1, 'yours');
   assert.equal(it.marks().length, 2);
-  await it.says(0, 'edits');
-  assert.equal(it.marks()[0][1], 'Different local source');
+  await it.says(0, 'source');
+  assert.equal(it.marks().length, 2);
   // A scan began.
-  it.differs = new Map();
+  it.differs = new Set();
   it.compare();
   it.comparing = null;
   await it.says(-1, 'edits');
@@ -214,16 +217,6 @@ test('an old comparison is dropped after a new base, client or scan', async () =
   it.saver.drop();
   await it.says(-1, 'edits');
   assert.equal(it.differs.size, 0);
-});
-
-test('a new base shows no mark of the old one', async () => {
-  const it = await comparing();
-  it.compare();
-  await it.says(-1, 'edits');
-  assert.equal(it.marks().length, 2);
-  await it.open(it.text, { revision: R2 });
-  it.compare();
-  assert.deepEqual([it.differs.size, it.compares.length], [0, 2]);
 });
 
 // Must be the first run on its page.

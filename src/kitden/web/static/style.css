@@ -1856,7 +1856,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kit-mirror > .mirror-client { gap: 8px; font-size: 14px; font-weight: 600; }
 .kit-mirror > .mirror-client::after { content: none; }
 .kit-mirror .mirror-cell { min-height: 38px; gap: 9px; padding: 5px 11px; font-size: 13px; }
-/* A row under Kept from this Kit has no left cell: its name stays while the item is out. */
+/* A row under Shared copy has no left cell: its name stays while the item is out. */
 .kit-mirror .kit-kept[aria-pressed=false] { padding-right: 34px; }
 .kit-mirror .kit-kept[aria-pressed=false] > :not(.mirror-plus) { opacity: 1; }
 .kit-kept > .mirror-plus { inset: 0 11px 0 auto; }

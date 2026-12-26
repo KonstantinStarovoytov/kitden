@@ -18,15 +18,14 @@ import { getJson, query } from "./api.js";
 import { $, $$, button, el, icon, pageWaits, plural, reportError, withFocusKey } from "./dom.js";
 import { NO_ITEMS, NOT_LISTED, nameSeed, NO_NAME, OPEN_GITHUB, shareSession } from "./kit-share.js";
 import { askLine, KIT_WORDS, roomWords, switchLine } from "./kit-draft.js";
-import { buildGroups, current, localRows, quietAsk, shelfCards } from "./kit-build.js";
+import { buildGroups, current, quietAsk, shelfCards } from "./kit-build.js";
 import { canDelete, CHANGES_LOST, compareKept, hasUnsent, kitDate, LOAD, savedKit } from "./kit-saved.js";
-import { away, drawBuilder, keptAt, keptKey, NEW_KIT, showView, updateBuilder, writeButton } from "./kits-builder.js";
+import { away, drawBuilder, NEW_KIT, showView, updateBuilder, writeButton } from "./kits-builder.js";
 import { closeCatalog, closeRow } from "./kits-details.js";
 import { comparedAgain, drawOpened, dropOpened, openedKit, readOpened, syncOpened } from "./kits-opened.js";
 import { CHOOSE_PROJECT, clientPill, clientsHere, fileInput, OPEN_KIT, OPEN_LINK, readKitFile, startProject, TRY_AGAIN } from "./kits.js";
 import { fixedTasks } from "./library-tasks.js";
 import { afterDrawn } from "./motion.js";
-import { openerMoved } from "./panel.js";
 import { banner } from "./parts.js";
 import { afterPress, pressesOnce } from "./press.js";
 import { data, freshness, onRead, onReadStart, render, retry, scan, state, switchProject } from "./store.js";
@@ -89,7 +88,6 @@ function readPlace(project) {
   const done = (got) => {
     if (turn !== place.turn) return null;
     Object.assign(place, { got, gotAt: began, failed: !got, running: null, owed: true });
-    if (got && draft?.project === project) noteLocal(draft);
     letGo();
     return got;
   };
@@ -98,15 +96,6 @@ function readPlace(project) {
   const running = Promise.all([list, map]).then(([rows, found]) => done({ rows, map: found }), () => done(null));
   Object.assign(place, { at: began, failed: false, stale: false, running });
   return running;
-}
-
-// New rows are in: a kept item that has a row on this computer again lost why it went back.
-function noteLocal(kit) {
-  const now = groupsNow(kit.project, kit.client);
-  for (const [item, one] of kit.session.kept) {
-    if (one.why && !localRows(kit.local, one).length && localRows(now, one).length) kit.session.cameBack(item);
-  }
-  kit.local = now;
 }
 
 // Read `project` when its answer is missing or old, and draw the page with it once.
@@ -167,37 +156,16 @@ function dropKit() {
   screen = "shelf";
 }
 
-// Draw the page again when kept items may have another place. The focus on a kept item that is in goes
-// with it, also when its old row still stands for this computer's copy, and so does the way back from
-// its open Details. A control that went, such as a group's button with nothing left for it, gives its
-// focus to the way back.
-let follow = null; // that kept item (keptAt), while the page draws: the focus moves once (drawBuild)
+// Draw the page again. The focus stays on a node that is still there, also one with no key of its own,
+// such as the list of an open "…". In a Kit with kept items a control may have gone, such as the row of
+// a pick that went back: its focus goes to the way back.
 function drawAgain() {
-  const kit = draft;
   const active = document.activeElement;
-  const nowhere = () => document.activeElement === document.body;
   const had = Boolean($("#main")?.contains(active));
-  // One that has no key of its own, such as the list of an open "…", is still there.
-  const stay = () => { if (had && nowhere() && active.isConnected) active.focus({ preventScroll: true }); };
-  if (!kit?.session.kept.size || opened || screen !== "build") {
-    render();
-    return stay();
-  }
-  const from = kit.shown?.from;
-  const opener = keptAt(kit, from);
-  const at = had ? keptAt(kit, active.dataset.focus) : null;
-  follow = at && kit.session.items.includes(at.item) ? at : null;
+  const lost = () => had && document.activeElement === document.body;
   render();
-  follow = null;
-  const now = opener && kit.shown && keptKey(kit, opener);
-  if (now) {
-    openerMoved(from, now);
-    kit.shown.from = now;
-  }
-  stay();
-  if (had && nowhere() && at) focusOn(keptKey(kit, at));
-  if (had && nowhere()) focusOn("kits:back");
-  return undefined;
+  if (lost() && active.isConnected) active.focus({ preventScroll: true });
+  if (lost() && draft?.session.kept.size && !opened && screen === "build") focusOn("kits:back");
 }
 
 // How this computer's copies differ from the kept items, on their rows.
@@ -205,13 +173,14 @@ function markKept(kit) {
   compareKept(kit).then((marked) => { if (marked) updateBuilder(kit); }).catch(reportError);
 }
 
-// Items of `kit` may have another place, and those in `moved` are other ones now (kit-share.js `rows`).
-// `moved` comes with a new base or a pick that went back: the kept items are compared then.
-function drawMoved(kit, moved = null) {
-  for (const [before, now] of moved || []) kit.moved.set(before, now);
-  if (moved) markKept(kit);
+// There is a new base, or a pick went back (kit-share.js `rows`): the kept items are compared again.
+function drawMoved(kit) {
+  kit.differs.clear();
+  markKept(kit);
   afterPress(() => {
-    if (draft === kit && state.view === "kits") drawAgain();
+    if (draft !== kit || state.view !== "kits") return;
+    drawAgain();
+    updateBuilder(kit); // the same rows are not made again, and may say something else now
   });
 }
 
@@ -251,12 +220,12 @@ function startKit(id) {
     afterClear();
     return;
   }
-  const kit = { project, client, groups: null, local: groupsNow(project), leave: leaveToShelf, clear: clearKit, load: loadKit, remove: deleteKit, asked: false, by: null, comparing: null, view: null, last: null, shown: null, differs: new Map(), moved: new Map(), drawn: null, built: null };
+  const kit = { project, client, groups: null, leave: leaveToShelf, clear: clearKit, load: loadKit, remove: deleteKit, asked: false, by: null, comparing: null, view: null, last: null, shown: null, differs: new Set(), drawn: null, built: null };
   const show = (view) => {
     showView(kit, view);
     showNote(kit);
   };
-  const session = shareSession({ show, rows: (moved) => drawMoved(kit, moved) });
+  const session = shareSession({ show, rows: () => drawMoved(kit) });
   const saver = savedKit({ session, show: () => showSaved(kit), ended: () => runEnded(kit) });
   // A pause may end with the file still there: it is not made again.
   const quiet = quietAsk({ ask: () => { if (session.items.length && session.kit === null) session.ask(); } });
@@ -658,8 +627,6 @@ function drawBuild(main) {
   // The rows of a scan wait while the Kit is paused.
   if (!draft.groups || !(draft.saver.paused || place.owed)) draft.groups = place.got ? groupsNow(draft.project) : null;
   drawBuilder(main, draft, !draft.groups && place.failed ? failedNodes() : null);
-  draft.moved.clear();
-  if (follow) focusOn(keptKey(draft, follow));
 }
 
 export function renderKits(main, { again = false } = {}) {

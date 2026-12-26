@@ -3,11 +3,11 @@
 // press takes it out; a group's button and Select all do it for their rows. The server is asked for
 // the Kit's file after each change (kit-build.js quietAsk): a picked row then says what goes in, and
 // Download saves the file, Share link puts it in a gist, and Update then changes that gist
-// (kit-saved.js). A picked row's words open its Details
-// (kits-details.js); one left out because its source is unknown has Choose a public copy… too.
-// An item kept as it was shared stands on the row of its name, or under Kept from this Kit
-// (kit-build.js placeKept). It and this computer's copy of the same skill are never both in: a press
-// on one row swaps them, a group's button and Select all leave the kept one in.
+// (kit-saved.js). A picked row's words open its Details (kits-details.js); one left out because its
+// source is unknown has Choose a public copy… too.
+// Items kept as they were shared stand first, under Shared copy (kit-build.js withShared). One and this
+// computer's copy of the same skill are never both in: a press on one row swaps them, a group's button
+// and Select all leave the kept one in.
 //
 // The page (kits-page.js) owns the Kit and gives it here:
 // `kit`: { client, session (kit-share.js shareSession), saver
@@ -16,12 +16,11 @@
 //   (back to the shelf), clear() (drop the Kit), load() (read it from GitHub, after a question
 //   when something here is not sent), remove() (ask, then delete its gist), view (the session's
 //   last view; null once a change made it old), last (the last answer; it stays on screen, its buttons off, while a new one is
-//   out), shown (the Details open, or null), moved (the items that are other ones since the rows were
-//   drawn: before -> now), marks (each item's mark, by its id: kit-build.js rowMark), differs
-//   (how this computer's copy differs from a kept item, by its id: kit-build.js differsWords), drawn,
-//   built }.
-// The page also sets `local`: the groups of the last read of this computer's rows. `asked`: a question,
-// or Clear Kit alone, stands in the place of the rows, and the head's buttons are off. `by`: the focus key of the press whose run is out, or was last: only that button shows busy.
+//   out), shown (the Details open, or null), marks (each item's mark, by its id: kit-build.js rowMark),
+//   differs (a Set: the kept items that this computer has another copy of), drawn, built }.
+// The page also sets `asked`: a question, or Clear Kit alone, stands in the place of the rows, and the
+// head's buttons are off. `by`: the focus key of the press whose run is out, or was last: only that
+// button shows busy.
 // `drawn` and `built` are this file's own: the groups on screen, and the nodes, made once and put
 // back at each draw. The rows are made again only for other rows, so a pick, an answer or a redraw
 // loses no focus and stops no arrow on its way. While the saver is `paused` the rows and what else
@@ -36,7 +35,7 @@ import {
   viewOf as savedView,
 } from "./kit-saved.js";
 import { KIT_WORDS, rowButton } from "./kit-draft.js";
-import { buildLine, bulkPress, bulkRows, current, fullWords, isKept, keepCopies, keptView, noFile, offersCopy, placeKept, rowMark, rowPicks, rowView, waits } from "./kit-build.js";
+import { buildLine, bulkPress, bulkRows, current, fullWords, isKept, keepCopies, keptView, noFile, offersCopy, rowMark, rowPicks, rowView, waits, withShared } from "./kit-build.js";
 import { stackCue, stackMark } from "./kit-stack.js";
 import { chooseCopy, closeRow, openRow, updateRow } from "./kits-details.js";
 import { switchNode } from "./details.js";
@@ -101,6 +100,13 @@ export function writeButton(kit, label, key, className, can, run) {
   const startedOn = atPressStart(node, standsFor);
   pressesOnce(node);
   return node;
+}
+
+// For a control that changes the Kit's items: asked once at its click, whether the items are the ones that
+// were there when the press on `node` began. A click with no start heard counts.
+export function samePress(node, session) {
+  const startedAt = atPressStart(node, () => session.version);
+  return () => [undefined, session.version].includes(startedAt());
 }
 
 // A link to GitHub in a new tab.
@@ -218,7 +224,7 @@ function withPicks(found, before, picked) {
   }) }));
   const here = new Set(groups.flatMap((group) => group.rows.flatMap((row) => [row.id, ...row.copies])));
   const gone = (row) => rowPicks(row, picked).filter((id) => !here.has(id));
-  if (!before || !before.some((group) => group.rows.some((row) => gone(row).length))) return groups;
+  if (!before.some((group) => group.rows.some((row) => gone(row).length))) return groups;
   const out = groups.map((group) => ({ ...group, rows: [...group.rows] }));
   before.forEach(({ id, label, rows }, at) => {
     if (!rows.some((row) => gone(row).length)) return;
@@ -233,14 +239,6 @@ function withPicks(found, before, picked) {
   return out;
 }
 
-// `row` with the items it holds as they are now (`moved`): one that went to its shared form, or got a
-// new number, before the rows are drawn again is still its own.
-function nowRow({ moved }, row) {
-  if (!moved.size) return row;
-  const now = (id) => (moved.has(id) ? now(moved.get(id)) : id);
-  return { ...row, copies: [...row.copies, ...[row.id, ...row.copies].map(now)] };
-}
-
 // What `view` says of `item`, with the Kit as it is now: keptView for a kept item that is in, else
 // rowView. A pick that a write refused has that reason, until it is left out for another.
 function viewOf(kit, item, view = kit.view) {
@@ -249,7 +247,7 @@ function viewOf(kit, item, view = kit.view) {
     const now = rowView(item, items, view);
     return blocked.has(item) && now.state !== "left" ? { ...now, state: "left", words: blocked.get(item) } : now;
   }
-  return keptView({ ...kept.get(item), blocked: blocked.get(item) }, kit.differs.get(item));
+  return keptView({ ...kept.get(item), blocked: blocked.get(item) }, kit.differs.has(item));
 }
 
 // The mark of `item`. A kept item has words with no answer; its check waits for one, as a pick's.
@@ -258,25 +256,10 @@ function markOf(kit, item) {
   return rowMark(state === "kept" && !current(kit.view) ? "in" : state, noFile(kit.view), kit.marks?.get(item));
 }
 
-// The id a row's Kit cell stands for: the picked copy or the kept item, or the row's own.
+// The id a row's Kit cell stands for: the picked copy, or the row's own.
 function heldId(row, items) {
   const picks = rowPicks(row, items);
   return picks.length && !picks.includes(row.id) ? picks[0] : row.id;
-}
-
-// The kept item, as it is now, that the control with the focus key `key` is for: { item, part, row },
-// `part` "row" or "more"; null when it is for none. And the focus key of that control where the item stands now: on
-// the same row, when it is still there.
-export function keptAt(kit, key) {
-  const [, part, row] = /^kits:(row|more):(.+)$/.exec(key || "") || [];
-  const held = (kit.drawn || []).flatMap((group) => group.rows).find((one) => one.key === row);
-  const item = held && [held.id, ...nowRow(kit, held).copies].filter(isKept).at(-1);
-  return item ? { item, part, row } : null;
-}
-export function keptKey(kit, { item, part, row }) {
-  const rows = kit.drawn.flatMap((group) => group.rows).filter((one) => one.id === item || one.copies.includes(item));
-  const to = rows.find((one) => one.key === row) || rows[0];
-  return to ? `kits:${part}:${to.key}` : null;
 }
 
 // One row of the grid: { nodes, set, sign, say, pause }. `pause(on)`: it takes no press. `set(on)` shows whether its item is in the Kit;
@@ -290,7 +273,7 @@ export function keptKey(kit, { item, part, row }) {
 // this computer's, and `heading`, its group's, is read with it. `pick`: Choose a public copy…, beside the words
 // or where a narrow window keeps its place (style.css); the focus on it goes to the row's cell
 // before it goes.
-function mirrorRow({ key, id, kind, name, why, gone, held }, on, { press, more, pick, heading }) {
+function mirrorRow({ key, id, kind, name, why, gone, held }, on, { session, press, more, pick, heading }) {
   const item = { name };
   const note = why ? el("p", "note mirror-note", why) : null;
   const alone = gone || isKept(id);
@@ -312,12 +295,8 @@ function mirrorRow({ key, id, kind, name, why, gone, held }, on, { press, more, 
   target.dataset.focus = `kits:row:${key}`;
   target.setAttribute("aria-label", `Add ${name} to Kit`);
   target.append(icon("plus", 15, "mirror-plus"));
-  // A press counts only when the row was as it is now when the press began.
-  const startedAs = atPressStart(target, () => target.getAttribute("aria-pressed"));
-  target.addEventListener("click", () => {
-    const began = startedAs();
-    if (began === undefined || began === target.getAttribute("aria-pressed")) press();
-  });
+  const same = samePress(target, session);
+  target.addEventListener("click", () => { if (same()) press(); });
   const words = el("button", "kit-row-words");
   words.type = "button";
   words.dataset.focus = `kits:more:${key}`;
@@ -575,13 +554,13 @@ function bodyNodes(kit) {
   const one = (row) => {
     if (kit.saver.paused) return undefined;
     const { id, kind, name } = row;
-    const picks = rowPicks(nowRow(kit, row), session.items);
+    const picks = rowPicks(row, session.items);
     if (picks.length) for (const pick of picks) session.remove(pick);
     else if (!session.addMany([{ id, kind, name }], { swap: true })) return refuse(fullWords(session.items) || "");
     return askAgain(kit);
   };
   // The rows a press on all of `rows` is for, as the Kit is now: no copy of a kept item that is in.
-  const bulkOf = (rows) => rows.filter((row) => !session.shares(row)).map((row) => nowRow(kit, row));
+  const bulkOf = (rows) => rows.filter((row) => !session.shares(row));
   const many = (rows) => {
     if (kit.saver.paused) return undefined;
     const { add, remove, room } = bulkPress(bulkOf(rows), session.items);
@@ -594,15 +573,13 @@ function bodyNodes(kit) {
     if (session.take(id, result)) askAgain(kit);
   };
   const more = (row) => {
-    const id = heldId(nowRow(kit, row), session.items);
+    const id = heldId(row, session.items);
     if (!session.items.includes(id)) return;
-    // A kept item has its own name: the row's may differ in case.
-    const { kind, name } = session.kept.get(id) || row;
-    openRow(kit, { id, kind, name, plugin: row.plugin, market: row.market, from: `kits:more:${row.key}` }, { choose, look: (view) => viewOf(kit, id, view) });
+    openRow(kit, { id, kind: row.kind, name: row.name, plugin: row.plugin, market: row.market }, { choose, look: (view) => viewOf(kit, id, view) });
   };
   // The row's own way to the catalog, for the copy its words are about now.
   const pick = (row) => {
-    const id = heldId(nowRow(kit, row), session.items);
+    const id = heldId(row, session.items);
     if (kit.saver.paused || kit.quiet.waiting || !offersCopy(viewOf(kit, id))) return;
     // A read may give the row another copy while the catalog shows: the pick is then not its own.
     const stands = () => kit.drawn.some((group) => group.rows.some((one) => (one.id ? one.id === id : rowPicks(one, [id]).length > 0)));
@@ -615,7 +592,7 @@ function bodyNodes(kit) {
     };
     chooseCopy(kit, { id, kind: row.kind, name: row.name }, { choose, stands, closed });
   };
-  const canBulk = (rows) => bulkRows(bulkOf(rows), [...shown]).length > 0;
+  const canBulk = (rows) => bulkRows(bulkOf(rows)).length > 0;
   const allIn = (rows) => {
     const { add, room } = bulkPress(bulkOf(rows), [...shown]);
     return !add.length && !room;
@@ -625,7 +602,7 @@ function bodyNodes(kit) {
   grid.append(...columnHeads(client, stack));
   // An item in two groups has a row in each.
   const drawnRows = [];
-  const inKit = (row, items) => rowPicks(nowRow(kit, row), [...items]).length > 0;
+  const inKit = (row, items) => rowPicks(row, [...items]).length > 0;
   // What says whether all of some rows are in: the group buttons and Select all.
   const names = [];
   for (const group of groups) {
@@ -633,7 +610,8 @@ function bodyNodes(kit) {
     const heading = el("h2", null, group.label);
     head.append(heading);
     if (group.rows.some((row) => row.bulk)) {
-      const press = rowButton(group.label, () => many(group.rows));
+      const press = rowButton(group.label, () => (same() ? many(group.rows) : undefined));
+      const same = samePress(press, session);
       press.dataset.focus = `kits:group:${group.id}`;
       names.push(() => {
         const on = allIn(group.rows);
@@ -646,7 +624,7 @@ function bodyNodes(kit) {
     }
     grid.append(head);
     for (const row of group.rows) {
-      const made = mirrorRow(row, inKit(row, shown), { press: () => one(row), more: () => more(row), pick: () => pick(row), heading });
+      const made = mirrorRow(row, inKit(row, shown), { session, press: () => one(row), more: () => more(row), pick: () => pick(row), heading });
       grid.append(...made.nodes);
       if (made.set) drawnRows.push({ row, on: inKit(row, shown), ...made });
     }
@@ -657,11 +635,12 @@ function bodyNodes(kit) {
   const picks = () => [...shown].filter((id) => !isKept(id)).length;
   const clears = () => picks() > 0 && allIn(every);
   const all = button("", () => {
-    if (kit.saver.paused) return undefined;
+    if (!same() || kit.saver.paused) return undefined;
     if (!clears()) return many(every);
     session.clear();
     return askAgain(kit);
   }, "btn ghost small");
+  const same = samePress(all, session);
   all.dataset.focus = "kits:all";
   names.push(() => {
     const clear = picks() < shown.size ? "Clear local picks" : "Clear selection";
@@ -689,7 +668,7 @@ function bodyNodes(kit) {
       drawn.on = now;
       pause(kit.saver.paused);
       // The words are for the copy that is in the Kit.
-      const id = heldId(nowRow(kit, row), items);
+      const id = heldId(row, items);
       sign(kit.marks.get(id) || "out");
       say(viewOf(kit, id));
     }
@@ -721,7 +700,8 @@ export function drawBuilder(main, kit, instead = null, asks = false) {
   } else if (!kit.groups) main.append(emptyRows());
   else {
     const { kept, picked } = kit.session;
-    kit.drawn = placeKept(withPicks(kit.groups, kit.drawn, picked), kept, picked);
+    const before = (kit.drawn || []).filter((group) => group.id !== "kept");
+    kit.drawn = withShared(withPicks(kit.groups, before, picked), kept);
     const rows = JSON.stringify(kit.drawn);
     if (rows !== built.rows) Object.assign(built, { rows, ...bodyNodes(kit) });
     foot ||= kit.drawn.length > 0;

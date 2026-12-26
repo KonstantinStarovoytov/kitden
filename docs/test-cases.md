@@ -1801,7 +1801,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-246 cases with a test · 1 with no test yet.
+243 cases with a test · 1 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 6</summary>
@@ -2886,22 +2886,22 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K217 with review, and lint as files, shared. Delete lint's folder and rescan | lint stands under "Kept from this Kit": "Kept as shared · Not in this project and client"; the focus went with it. The reason stays after another scan |
+| 1 | Setup as K217 with review, and lint as files, shared. Delete lint's folder and rescan | lint stands under "Shared copy": "Files included · 1 file"; the focus is on **Kits** over the title |
 | 2 | Click its words | Its Details show its text |
 | 3 | Rename the Kit and click **Update** | The gist has the new name, and lint as it was |
 
 </details>
 <details>
-<summary>K226. A press on a row that went to its shared form takes it out</summary>
+<summary>K226. A press on a row that went to its shared form changes nothing</summary>
 
 **Why:** the press would put this computer's copy in<br>
-**Test:** `test_kits_page.py::test_a_press_on_a_row_that_went_to_its_shared_form_takes_it_out`<br>
+**Test:** `test_kits_page.py::test_a_press_on_a_row_that_went_to_its_shared_form_changes_nothing`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K225. Hold the mouse down on lint in the Kit while a file that may hold a secret comes into its folder | "Kept as shared" |
-| 2 | Let the mouse go | lint is out; the focus is on its cell |
+| 1 | Setup as K225. Hold the mouse down on lint in the Kit while a file that may hold a secret comes into its folder | lint's row shows a plus |
+| 2 | Let the mouse go | lint is in under "Shared copy" and out on its own row, where the focus is |
 
 </details>
 <details>
@@ -2982,7 +2982,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K217 with lint shared as files. Delete every skill and plugin of the client and click **Rescan** | lint stands alone under "Kept from this Kit" |
+| 1 | Setup as K217 with lint shared as files. Delete every skill and plugin of the client and click **Rescan** | lint stands alone under "Shared copy" |
 | 2 | **…** by **Copy link**, then **Load from GitHub** | It is read with no question |
 | 3 | Name it Team Kit and click **Download** | The file has the name and lint's text |
 | 4 | Take lint out, go to the shelf and back | The card says "Changes not sent"; then "A Kit needs one item." |
@@ -2998,8 +2998,8 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K235, loaded from GitHub. Change lint on disk and click **Rescan** | "Kept as shared · Local copy differs"; **Update** is off |
-| 2 | Take lint out, turn **Include files** on, put lint in | "Files included"; the gist is as it was |
+| 1 | Setup as K235, loaded from GitHub. Change lint on disk and click **Rescan** | Under "Shared copy" lint says "Files included · 1 file", then "Local copy differs"; **Update** is off |
+| 2 | Take it out there, turn **Include files** on, put lint in from its own row | "Files included"; the gist is as it was |
 | 3 | Click **Update** | The gist holds the new text |
 
 </details>
@@ -3098,7 +3098,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K236 in a window 390 px wide | "Kept as shared · Local copy differs" is whole |
+| 1 | Setup as K236 in a window 390 px wide | "Local copy differs" is whole |
 | 2 | Open **…** with a short name and a long one, 390 and 1280 px wide | The menu is in the window; nothing scrolls sideways |
 
 </details>
@@ -3155,19 +3155,6 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>K257. A skill that came back does not say that it is away</summary>
-
-**Why:** the row would say something that is not true any more<br>
-**Test:** `test_kits_page.py::test_a_skill_that_came_back_does_not_say_that_it_is_away`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Share a Kit with lint as files. Delete lint's folder and rescan | "Kept as shared · Not in this project and client" |
-| 2 | Put the folder back and rescan | lint is on its own row: "Kept as shared" |
-
-</details>
-<details>
 <summary>K259. The head is off while only Clear Kit is offered</summary>
 
 **Why:** a press there would say and do nothing<br>
@@ -3221,55 +3208,29 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 </details>
 <details>
-<summary>K215. A kept item that moves in a read keeps the focus</summary>
+<summary>K215. A shared item keeps its row and the focus over a rescan</summary>
 
 **Why:** a keyboard user would start again from the top<br>
-**Test:** `test_kits_page.py::test_a_kept_item_that_moves_in_a_read_keeps_the_focus`<br>
+**Test:** `test_kits_page.py::test_a_shared_item_keeps_its_row_and_the_focus_over_a_rescan`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K22, lint kept from a shared Kit on its row, the focus on its cell or on its words. Delete lint's folder, or add a second lint, and rescan from another tab | lint stands under "Kept from this Kit"; the focus is on the same control there |
-| 2 | The same with a kept skill that is not here, the focus on it under the heading; install it and rescan | It stands on its row; the focus is on the same control there |
+| 1 | Setup as K22 with lint from a shared Kit, the focus on it under "Shared copy". Delete lint's folder and rescan from another tab | lint's own row goes; the shared one is still in, with the focus |
+| 2 | Open its Details, the focus on **Close**; put the folder back and rescan | lint has both rows; the focus is still on **Close** |
+| 3 | Press Enter | Details close; the focus is on the words of the shared one |
 
 </details>
 <details>
-<summary>K246. Details of a kept item that moves close to its new place</summary>
+<summary>K247. Details of a pick that goes back close</summary>
 
-**Why:** Close would go to the top of the page<br>
-**Test:** `test_kits_page.py::test_details_of_a_kept_item_that_moves_close_to_its_new_place`<br>
+**Why:** they would speak of a copy that is not in the Kit<br>
+**Test:** `test_kits_page.py::test_details_of_a_pick_that_goes_back_close`<br>
 **Browsers:** all three, every night
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup as K215. Open lint's Details, delete lint's folder and rescan from another tab | Details stay, with the focus |
-| 2 | Press **Close** | The focus is on lint's words under "Kept from this Kit" |
-
-</details>
-<details>
-<summary>K247. Details of a pick that goes back give the focus to its row</summary>
-
-**Why:** the focus would go to the top of the page<br>
-**Test:** `test_kits_page.py::test_details_of_a_pick_that_goes_back_give_the_focus_to_its_row`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as K235, lint's Details open with the focus in them. Delete lint's folder and rescan from another tab | Details close; the focus is on lint's words under "Kept from this Kit" |
-
-</details>
-<details>
-<summary>K249. A mouse held through a read keeps the focus</summary>
-
-**Why:** the focus would be lost<br>
-**Test:** `test_kits_page.py::test_a_mouse_held_through_a_read_keeps_the_focus`<br>
-**Browsers:** all three, every night
-
-| # | Step | Expect |
-|---|---|---|
-| 1 | Setup as K215. Hold the mouse down on lint's cell, delete its folder and rescan from another tab; let go | lint is out; the focus is on it under "Kept from this Kit" |
-| 2 | The same, but let go beside it | lint is still in; the focus is on it there |
-| 3 | The same on its words, then **Close** | The focus is on its words there |
+| 1 | Setup as K235, lint's Details open with the focus in them. Delete lint's folder and rescan from another tab | Details close; lint stands under "Shared copy"; the focus is on the page |
 
 </details>
 <details>

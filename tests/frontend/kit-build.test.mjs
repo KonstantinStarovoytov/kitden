@@ -16,9 +16,9 @@ function element() {
 }
 globalThis.document = { createElement: element, createElementNS: element };
 
-const { buildGroups, buildLine, bulkPress, bulkRows, differsWords, fullWords, isKept, keepCopies, keptView, noFile, offersCopy, placeKept, quietAsk, rowMark, rowPicks, rowView, shelfCards } = await import('../../src/kitden/web/static/js/kit-build.js');
+const { buildGroups, buildLine, bulkPress, bulkRows, fullWords, keepCopies, keptView, noFile, offersCopy, quietAsk, rowMark, rowPicks, rowView, shelfCards, withShared } = await import('../../src/kitden/web/static/js/kit-build.js');
 const { KIT_WHY, kitCopy, kitRows, roomWords, rowButton } = await import('../../src/kitden/web/static/js/kit-draft.js');
-const { FILES_IN, fileCount, LEFT_OUT } = await import('../../src/kitden/web/static/js/kit-share.js');
+const { FILES_IN, fileCount, keptItem, LEFT_OUT } = await import('../../src/kitden/web/static/js/kit-share.js');
 const { itemFields } = await import('../../src/kitden/web/static/js/kits-details.js');
 
 const on = { state: 'on' };
@@ -345,9 +345,9 @@ test('the foot says how many of the picks the file holds', () => {
 
 test('there is no ratio when the answer does not speak for every pick', () => {
   // Kept items that are too large with nothing else: the server looks at no pick and names no reason.
-  const refused = { state: 'none', message: 'Too large for one Kit', excluded: [], kept: [{ item: 'kept:1:1', at: null }] };
-  assert.equal(buildLine(refused, ['kept:1:1']), '');
-  assert.equal(buildLine(refused, ['kept:1:1', 'a']), '');
+  const refused = { state: 'none', message: 'Too large for one Kit', excluded: [], kept: [{ item: 'kept:skill:a', at: null }] };
+  assert.equal(buildLine(refused, ['kept:skill:a']), '');
+  assert.equal(buildLine(refused, ['kept:skill:a', 'a']), '');
   assert.equal(buildLine({ state: 'doc', shared: [], packed: [], excluded: [] }, []), '');
 });
 
@@ -400,123 +400,40 @@ test('there is no count line with no current answer', () => {
 const keptRow = (row, name, more = {}) => ({ row, kind: 'skill', name, files: [{ path: 'SKILL.md', size: 3, text: 'abc' }], in: true, ...more });
 const keptPlugin = (row, name, repo) => ({ row, kind: 'plugin', name, fields: { kind: 'plugin', name, repo }, in: true });
 const keptServer = (row, name) => ({ row, kind: 'mcp', name, fields: { kind: 'mcp', registry: name }, in: true });
-const keep = (...rows) => new Map(rows.map((row) => [`kept:1:${row.row}`, row]));
-const K = 'kept:1:1';
-// The rows that hold `item`, and the ones under the heading.
-const holds = (groups, item) => groups.flatMap((g) => g.rows).filter((row) => row.id === item || row.copies.includes(item)).map((row) => row.key);
-const apart = (groups) => (groups.find((g) => g.id === 'kept') || { rows: [] }).rows;
+const keep = (...rows) => new Map(rows.map((row) => [keptItem(row), row]));
+const K = 'kept:skill:tables';
+const sharedRow = (kind, name, id) => ({ key: id, id, kind, name, why: null, bulk: false, copies: [] });
 
-test('a kept skill stands on its one row, or both when it has two kinds', () => {
-  const one = placeKept(built(), keep(keptRow(1, 'Tables')), []);
-  assert.deepEqual([holds(one, K), apart(one)], [['docs:row-tables'], []]);
-  const two = placeKept(built(), keep(keptRow(1, 'lint')), []);
-  assert.deepEqual([holds(two, K), apart(two)], [['code-review:row-lint', 'testing:row-lint'], []]);
-  // The row stays this computer's: its own id and name.
-  const row = one.flatMap((g) => g.rows).find((r) => r.key === 'docs:row-tables');
-  assert.deepEqual([row.id, row.name, rowPicks(row, [K])], ['id-tables', 'tables', [K]]);
-  // Without kept items nothing changes.
-  assert.deepEqual(placeKept(built(), new Map(), ['id-tables']), built());
-});
-
-test('two copies of a name, or none, go under Kept from this Kit', () => {
-  const twins = [{ id: 'docs', label: 'Docs', rows: [{ ...bulkRow('t1'), name: 'twin', copies: ['t1'] }, { ...bulkRow('t2'), name: 'twin', copies: ['t2'] }] }];
-  const groups = placeKept(twins, keep(keptRow(1, 'twin'), keptRow(2, 'nowhere')), []);
-  assert.deepEqual(groups.slice(0, -1), twins);
-  assert.deepEqual(groups.at(-1), { id: 'kept', label: 'Kept from this Kit', rows: [
-    { key: 'kept:skill:twin', id: K, kind: 'skill', name: 'twin', why: null, bulk: false, copies: [] },
-    { key: 'kept:skill:nowhere', id: 'kept:1:2', kind: 'skill', name: 'nowhere', why: null, bulk: false, copies: [] },
+test('kept items stand first, in one group, in the order of the file, also when they are out', () => {
+  const kept = keep(keptRow(3, 'Tables', { in: false }), keptServer(1, 'io.example/db'), keptRow(2, 'nowhere'));
+  const [first, ...others] = withShared(built(), kept);
+  assert.deepEqual(first, { id: 'kept', label: 'Shared copy', rows: [
+    sharedRow('mcp', 'io.example/db', 'kept:mcp:io.example/db'),
+    sharedRow('skill', 'nowhere', 'kept:skill:nowhere'),
+    sharedRow('skill', 'Tables', K),
   ] });
-  // One that cannot be picked, or that is gone from this computer, is no place.
-  assert.deepEqual(apart(placeKept(built(), keep(keptRow(1, 'broken')), [])).map((r) => r.id), [K]);
-  const gone = [{ id: 'docs', label: 'Docs', rows: [{ ...bulkRow('old'), name: 'lost', copies: [], bulk: false, gone: true }] }];
-  assert.deepEqual(apart(placeKept(gone, keep(keptRow(1, 'lost')), [])).map((r) => r.id), [K]);
+  assert.deepEqual(others, built());
+  assert.deepEqual(bulkRows(first.rows), []);
+  assert.deepEqual(withShared(built(), new Map()), built());
 });
 
-test('a kept item whose row holds a left-out pick, also through a hidden copy, stands apart', () => {
-  const kept = keep(keptRow(1, 'tables'));
-  for (const [groups, pick] of [[loads('new'), 'new'], [keepCopies(loads('new'), loads('old')), 'old']]) {
-    const placed = placeKept(groups, kept, [pick]);
-    assert.deepEqual([holds(placed, K), holds(placed, pick)], [['kept:skill:tables'], ['testing:row-tables', 'docs:row-tables']]);
-    // The pick taken out: the row is the kept item's.
-    assert.deepEqual(holds(placeKept(groups, kept, []), K), ['testing:row-tables', 'docs:row-tables']);
-  }
+test("a kept item's id: a plugin's names its repository too, in any case", () => {
+  assert.equal(keptItem(keptPlugin(1, 'zeta', 'O/Zeta')), 'kept:plugin:o/zeta/zeta');
+  assert.notEqual(keptItem(keptPlugin(1, 'zeta', 'o/zeta')), keptItem(keptPlugin(2, 'zeta', 'x/zeta')));
 });
 
-test('two eligible copies are counted before a pick is looked for', () => {
-  const twins = [{ id: 'docs', label: 'Docs', rows: [{ ...bulkRow('t1'), name: 'twin', copies: ['t1'] }, { ...bulkRow('t2'), name: 'twin', copies: ['t2'] }] }];
-  // The second copy is free, but it is not the kept item's place.
-  assert.deepEqual(holds(placeKept(twins, keep(keptRow(1, 'twin')), ['t1']), K), ['kept:skill:twin']);
-});
-
-test('a kept item taken out is listed only while it has no place', () => {
-  const out = keep(keptRow(1, 'tables', { in: false }), keptRow(2, 'nowhere', { in: false }));
-  assert.deepEqual(apart(placeKept(built(), out, [])).map((r) => r.id), ['kept:1:2']);
-  assert.deepEqual(apart(placeKept(built(), out, ['id-tables'])).map((r) => r.id), [K, 'kept:1:2']);
-});
-
-test('a row carries no kept item over from the rows before', () => {
-  const before = placeKept(loads('old'), keep(keptRow(1, 'tables'), keptRow(2, 'nowhere')), []);
-  assert.deepEqual(holds(before, K).length, 2);
-  for (const row of keepCopies(loads('new'), before).flatMap((g) => g.rows)) assert.deepEqual(row.copies, ['new', 'old']);
-  assert.deepEqual([K, 'id-tables', null].map(isKept), [true, false, false]);
-});
-
-test('a plugin is placed by its repository, not by its name alone', () => {
-  assert.deepEqual(holds(placeKept(built(), keep(keptPlugin(1, 'zeta', 'O/Zeta')), []), K), ['plugins:row-zeta']);
-  for (const other of [keptPlugin(1, 'zeta', 'x/zeta'), keptPlugin(1, 'Zeta Studio', 'o/zeta'), keptPlugin(1, 'alpha', 'o/alpha')]) {
-    assert.deepEqual(holds(placeKept(built(), keep(other), []), K), [`kept:plugin:${other.fields.repo}/${other.name.toLowerCase()}`]);
-  }
-  // A skill and a plugin may share a name.
-  assert.deepEqual(holds(placeKept(built(), keep(keptRow(1, 'alpha')), []), K), ['kept:skill:alpha']);
-});
-
-test('a server is always under the heading', () => {
-  const groups = [...built(), { id: 'other', label: 'Other', rows: [{ ...bulkRow('s'), name: 'io.example/db', copies: ['s'] }] }];
-  assert.deepEqual(holds(placeKept(groups, keep(keptServer(1, 'io.example/db')), []), K), ['kept:mcp:io.example/db']);
-});
-
-test('the key of a kept row is the same after its number changed', () => {
-  const keys = (row, item) => apart(placeKept(built(), new Map([[item, { ...keptRow(row, 'Nowhere') }]]), [])).map((r) => [r.key, r.id]);
-  assert.deepEqual([keys(1, 'kept:1:1'), keys(4, 'kept:2:4')], [[['kept:skill:nowhere', 'kept:1:1']], [['kept:skill:nowhere', 'kept:2:4']]]);
-});
-
-test('a group with kept items alone has no button', () => {
-  const placed = placeKept(built(), keep(keptRow(1, 'tables'), keptRow(2, 'nowhere')), []);
-  const group = (id) => placed.find((g) => g.id === id).rows;
-  // twin is in Docs too, but no group press takes it.
-  assert.deepEqual([bulkRows(group('docs'), [K]), bulkRows(group('kept'), ['kept:1:2'])], [[], []]);
-  assert.deepEqual(bulkRows(group('testing'), [K]).map((row) => row.id), ['id-lint']);
-  // Taken out, the row is this computer's again.
-  assert.deepEqual(bulkRows(group('docs'), []).map((row) => row.id), ['id-tables']);
-});
-
-test("a group's button and Select all skip kept items", () => {
-  const every = placeKept(built(), keep(keptRow(1, 'tables'), keptRow(2, 'nowhere')), []).flatMap((g) => g.rows);
-  const inKit = [K, 'kept:1:2'];
-  const press = bulkPress(every, inKit);
-  assert.deepEqual([press.add.map((item) => item.id), press.remove], [['p-zeta', 'p-alpha', 'id-lint', 'id-plain'], []]);
-  const all = bulkPress(every, [...inKit, 'p-zeta', 'p-alpha', 'id-lint', 'id-plain']);
-  assert.deepEqual([all.add, all.remove], [[], ['p-zeta', 'p-alpha', 'id-lint', 'id-plain']]);
-  // They do take room.
-  assert.equal(bulkPress(every, [...inKit, ...ids(45)]).room, roomWords(47, 50));
-});
-
-test("a kept item's words: alone, with a reason, with a local difference, blocked", () => {
+test("a kept item's words: its form, a local difference, what blocks it", () => {
   const item = keptRow(1, 'lint');
   const view = (words, state = 'kept') => onRow(state, words, { files: item.files });
-  assert.deepEqual(keptView(item, ''), view('Kept as shared'));
-  assert.deepEqual(keptView({ ...item, why: 'Too large for one Kit' }, ''), view('Kept as shared · Too large for one Kit'));
-  // That this computer has another copy is said first.
-  assert.deepEqual(keptView({ ...item, why: 'Too large for one Kit' }, 'Local copy differs'), view('Kept as shared · Local copy differs'));
-  assert.deepEqual(keptView(item, differsWords('edits')), view('Kept as shared · Local copy differs'));
-  assert.deepEqual(keptView({ ...item, blocked: 'May hold a secret' }, 'Local copy differs'), view('May hold a secret', 'left'));
-  assert.deepEqual(keptView(keptServer(1, 'io.example/db'), ''), onRow('kept', 'Kept as shared'));
-  assert.deepEqual(['edits', 'yours', 'source', 'same', 'missing', undefined].map(differsWords), ['Local copy differs', 'Local copy differs', 'Different local source', '', '', '']);
+  assert.deepEqual(keptView(item, false), view('Files included · 1 file'));
+  assert.deepEqual(keptView(item, true), view('Local copy differs'));
+  assert.deepEqual(keptView({ ...item, blocked: 'May hold a secret' }, true), view('May hold a secret', 'left'));
+  assert.deepEqual(keptView(keptServer(1, 'io.example/db'), false), onRow('kept', 'Public source'));
 });
 
 test('the count holds kept items: 5 of 5 included · 2 as files', () => {
-  const answered = { state: 'doc', shared: [{ item: 'a' }, { item: 'b' }], packed: [{ item: 'c', files: [] }], excluded: [], kept: [{ item: K, files: [] }, { item: 'kept:1:2', fields: {} }] };
-  assert.equal(buildLine(answered, [K, 'kept:1:2', 'a', 'b', 'c']), '5 of 5 included · 2 as files');
+  const answered = { state: 'doc', shared: [{ item: 'a' }, { item: 'b' }], packed: [{ item: 'c', files: [] }], excluded: [], kept: [{ item: K, files: [] }, { item: 'kept:skill:b', fields: {} }] };
+  assert.equal(buildLine(answered, [K, 'kept:skill:b', 'a', 'b', 'c']), '5 of 5 included · 2 as files');
 });
 
 // A timer moved by hand: `end()` runs the waits that are still set.

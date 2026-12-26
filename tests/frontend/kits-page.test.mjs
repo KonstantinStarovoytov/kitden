@@ -281,22 +281,23 @@ async function keptKit(t, rows, names = ['lint', 'tidy']) {
   return it;
 }
 const packed = (row, name) => ({ row, kind: 'skill', name, files: [{ path: 'SKILL.md', size: 3, text: 'abc' }] });
-const KEPT = 'Kept as shared';
+const KEPT = 'Files included · 1 file';
 
-test("a pressed row takes out the kept item; the next press adds this computer's copy", async (t) => {
+test("a press on this computer's row swaps the shared item out, and one on its own row brings it back alone", async (t) => {
   const it = await keptKit(t, [packed(1, 'lint')]);
   const { session } = it.kit;
-  const [item] = session.items;
-  assert.deepEqual(it.rows(), [['other:lint', true, KEPT], ['other:tidy', false, '']]);
-  await it.press('kits:row:other:lint');
-  assert.deepEqual([session.items, it.rows()], [[], [['other:lint', false, ''], ['other:tidy', false, '']]]);
-  await it.press('kits:row:other:lint');
-  assert.deepEqual(session.items, ['s-lint']);
-  // The shared one can be put back, and is told from this computer's.
-  assert.deepEqual(it.rows(), [['other:lint', true, ''], ['other:tidy', false, ''], ['kept:skill:lint', false, '']]);
-  assert.ok(it.text().includes('Kept from this Kit'));
+  const rows = (kept, lint) => [['kept:skill:lint', kept, kept ? KEPT : ''], ['other:lint', lint, ''], ['other:tidy', false, '']];
+  assert.deepEqual([session.items, it.rows()], [['kept:skill:lint'], rows(true, false)]);
+  assert.ok(it.text().includes('Shared copy'));
   await it.press('kits:row:kept:skill:lint');
-  assert.deepEqual(session.items, [item]);
+  assert.deepEqual([session.items, it.rows()], [[], rows(false, false)]);
+  await it.press('kits:row:other:lint');
+  assert.deepEqual([session.items, it.rows()], [['s-lint'], rows(false, true)]);
+  // One of the two: this computer's copy goes out.
+  await it.press('kits:row:kept:skill:lint');
+  assert.deepEqual([session.items, it.rows()], [['kept:skill:lint'], rows(true, false)]);
+  await it.press('kits:row:other:lint');
+  assert.deepEqual([session.items, it.rows()], [['s-lint'], rows(false, true)]);
 });
 
 test('Clear local picks while there are kept items', async (t) => {
@@ -329,7 +330,7 @@ test('Select all passes by two local skills with the name of a kept item', async
   const { session } = it.kit;
   const [item] = session.items;
   await secondLint(it);
-  assert.deepEqual(it.rows().map(([key]) => key), ['other:lint', 'other:tidy', 'other:lint-2', 'kept:skill:lint']);
+  assert.deepEqual(it.rows().map(([key]) => key), ['kept:skill:lint', 'other:lint', 'other:tidy', 'other:lint-2']);
   await it.press('kits:all');
   assert.deepEqual([session.items, it.find('kits:all').textContent], [[item, 's-tidy'], 'Clear local picks']);
   // A press on one row swaps.
@@ -340,7 +341,7 @@ test('Select all passes by two local skills with the name of a kept item', async
 test('a group with kept items alone has no button, nor has the foot Select all', async (t) => {
   const it = await keptKit(t, [packed(1, 'lint')], ['lint']);
   assert.deepEqual([it.shown('kits:group:other'), it.shown('kits:all'), it.shown('kits:download')], [false, false, true]);
-  await it.press('kits:row:other:lint');
+  await it.press('kits:row:kept:skill:lint');
   assert.deepEqual([it.shown('kits:group:other'), it.shown('kits:all')], [true, true]);
 });
 
@@ -362,7 +363,7 @@ test('the switch is for new picks only while a kept item with files is in', asyn
   const it = await keptKit(t, [packed(1, 'lint')]);
   const label = () => [it.find('kits:files').attributes['aria-label'], it.text().filter((words) => words.startsWith('Include files'))];
   assert.deepEqual(label(), ['Include files for new picks', ['Include files for new picks']]);
-  await it.press('kits:row:other:lint');
+  await it.press('kits:row:kept:skill:lint');
   assert.deepEqual(label(), ['Include files', ['Include files']]);
 });
 
@@ -382,13 +383,13 @@ test("a kept item's Details show its own files or fields, also with no answer, a
     const all = (part) => [part, ...(part.children || []).flatMap(all)];
     return all(drawer).filter((part) => !part.hidden).map((part) => part.textContent).filter(Boolean);
   };
-  await it.press('kits:more:other:lint');
+  await it.press('kits:more:kept:skill:lint');
   assert.equal(it.kit.shown.id, lint);
   for (const words of [KEPT, 'SKILL.md · 3 B', 'abc']) assert.ok(text().includes(words), words);
-  await it.press('kits:more:other:tidy');
+  await it.press('kits:more:kept:skill:tidy');
   assert.deepEqual([it.kit.shown.id, it.kit.shown.name], [tidy, 'Tidy']);
   // Another item out: they stay.
-  await it.press('kits:row:other:lint');
+  await it.press('kits:row:kept:skill:lint');
   assert.equal(it.kit.shown?.id, tidy);
   for (const words of ['o/skills', 'c1', 'skills/tidy']) assert.ok(text().includes(words), words);
   // The file's name only while there is a file.
@@ -404,26 +405,36 @@ test("a kept item's Details show its own files or fields, also with no answer, a
   }
   assert.ok(!text().includes('Choose a public copy…'));
   // Out of the Kit: they close.
-  await it.press('kits:row:other:tidy');
+  await it.press('kits:row:kept:skill:tidy');
   assert.equal(it.kit.shown, null);
 });
 
 test("a kept item's row says how this computer's copy differs, and why it may not be sent", async (t) => {
   const it = await keptKit(t, [packed(1, 'lint'), { ...packed(2, 'tidy'), blocked: 'May hold a secret' }, packed(3, 'elsewhere')]);
   const { kit } = it;
-  const [lint, , elsewhere] = kit.session.items;
+  const [, , elsewhere] = kit.session.items;
   const words = () => it.rows().map(([, , said]) => said);
-  assert.deepEqual(words(), [KEPT, 'May hold a secret', KEPT]);
-  kit.differs.set(lint, 'Local copy differs');
+  assert.deepEqual(words(), [KEPT, 'May hold a secret', KEPT, '', '']);
+  kit.differs.add('kept:skill:lint');
   // What a write refused.
   kit.session.block(elsewhere, 'Uses files outside its folder');
   updateBuilder(kit);
-  assert.deepEqual(words(), [`${KEPT} · Local copy differs`, 'May hold a secret', 'Uses files outside its folder']);
+  assert.deepEqual(words(), ['Local copy differs', 'May hold a secret', 'Uses files outside its folder', '', '']);
+});
+
+test('new marks replace the old ones when the Kit is read again', async (t) => {
+  const it = await keptKit(t, [packed(1, 'lint')]);
+  it.kit.differs.add('kept:skill:lint');
+  updateBuilder(it.kit);
+  assert.equal(it.rows()[0][2], 'Local copy differs');
+  it.kit.session.adopt({ text: 'NEXT', rows: [packed(1, 'lint')], name: 'Team Kit' });
+  await it.settle();
+  assert.deepEqual([it.kit.differs.size, it.rows()[0]], [0, ['kept:skill:lint', true, KEPT]]);
 });
 
 test('the heading is read with a kept row, and with no other', async (t) => {
   const it = await keptKit(t, [packed(1, 'elsewhere')]);
-  const heading = it.part((part) => part.tag === 'h2' && part.textContent === 'Kept from this Kit');
+  const heading = it.part((part) => part.tag === 'h2' && part.textContent === 'Shared copy');
   const read = (row) => it.find(`kits:row:${row}`).attributes['aria-describedby'].split(' ');
   assert.ok(heading.id);
   assert.equal(read('kept:skill:elsewhere')[0], heading.id);
@@ -487,7 +498,7 @@ test('Load from GitHub asks only when there is unsent work', async (t) => {
   it.kit.load();
   await it.settle();
   await it.settle();
-  assert.deepEqual([reads(), asks(), it.rows()[0]], [1, false, ['other:lint', true, KEPT]]);
+  assert.deepEqual([reads(), asks(), it.rows()[0]], [1, false, ['kept:skill:lint', true, KEPT]]);
   await wait();
   // Another name: the question first, and nothing is read before its yes.
   it.kit.session.setName('Other');
@@ -532,7 +543,6 @@ async function lintShared(t) {
       ? { refused: 422, detail: 'None of these items can be shared.', excluded: [{ item: 's-lint', reason, pick: false, download: false, unknown: false }] }
       : { ...doc, kept: [{ ...row, at: 1 }] };
   };
-  it.words = () => it.rows().find(([key]) => key.endsWith(':lint')).toSpliced(1, 1);
   return it;
 }
 test('a group press and Select all over rows of before leave the shared item in', async (t) => {
@@ -563,43 +573,75 @@ function mouseDown(it, key) {
   it.find(key).listeners.pointerdown?.({ button: 0 });
 }
 
+const lintRow = { row: 1, kind: 'skill', name: 'lint', files: [{ path: 'SKILL.md', size: 3, text: 'abc' }] };
+
+// Load from GitHub reads the Kit `rows`; its answer comes while the mouse is down on `key`.
+async function loadUnder(it, rows, key) {
+  const got = { ...it.answers['/api/kits/link'], rows, text: 'FILE' };
+  let answer = null;
+  it.answers['/api/kits/mine/open'] = new Promise((resolve) => { answer = resolve; });
+  it.answers['/api/kits/export'] = { kit: 'FILE', shared: [], packed: [], excluded: [], kept: rows.map((row) => ({ ...row, at: row.row })), package: true };
+  it.kit.load();
+  await it.settle();
+  if (it.find('kit:load')) await it.press('kit:load'); // something here is not sent
+  assert.equal(it.kit.saver.busy, 'load');
+  if (key) mouseDown(it, key);
+  answer(got);
+  await it.settle();
+  await it.settle();
+  assert.equal(it.kit.saver.busy, null);
+}
+// The mouse goes up on `key`, where it went down.
+async function release(it, key) {
+  await it.press(key);
+  heard.pointerup({});
+  await it.settle();
+}
+
 test('a press on a row that is in, held while the Kit is loaded, changes nothing', async (t) => {
-  for (const before of ['kept', 'picked']) {
+  for (const [before, key, next] of [['kept', 'kits:row:kept:skill:lint', []], ['picked', 'kits:row:other:lint', ['s-lint']]]) {
     await t.test(before, async (t) => {
       const it = await lintShared(t);
       const { session } = it.kit;
-      const load = async () => {
-        it.kit.load();
-        await it.settle();
-        await it.settle();
-      };
-      const got = { ...it.answers['/api/kits/link'], text: 'FILE' };
-      it.answers['/api/kits/mine/open'] = got;
-      const row = { ...got.rows[0], at: 1 };
-      it.answers['/api/kits/export'] = { kit: 'FILE', shared: [], packed: [], excluded: [], kept: [row], package: true };
       if (before === 'kept') {
-        await load();
+        await loadUnder(it, [lintRow]);
         await fileThere(it);
       }
-      const [was] = session.items;
-      assert.equal(was === 's-lint', before === 'picked');
-      let answer = null;
-      it.answers['/api/kits/mine/open'] = new Promise((resolve) => { answer = resolve; });
-      await load();
-      const key = 'kits:row:other:lint';
-      mouseDown(it, key);
-      answer(got);
-      await it.settle();
-      await it.settle();
-      const [item] = session.items;
-      assert.ok(session.kept.get(item).in && item !== was);
-      await it.press(key);
-      heard.pointerup({});
-      await it.settle();
-      assert.deepEqual([session.items, session.kept.get(item).in], [[item], true]);
+      assert.deepEqual(session.items, [before === 'kept' ? 'kept:skill:lint' : 's-lint']);
+      await loadUnder(it, [lintRow], key);
+      await release(it, key);
+      assert.deepEqual([session.items, session.kept.get('kept:skill:lint').in], [['kept:skill:lint'], true]);
       // A press of now counts.
       await it.press(key);
-      assert.deepEqual(session.items, []);
+      assert.deepEqual(session.items, next);
+    });
+  }
+});
+
+test('a press on a skill that is not in, held while a Kit that shares it is loaded, does not swap it', async (t) => {
+  const it = await lintShared(t);
+  const { session } = it.kit;
+  const key = 'kits:row:other:tidy';
+  await loadUnder(it, [lintRow, packed(2, 'tidy')], key);
+  await release(it, key);
+  assert.deepEqual(session.items, ['kept:skill:lint', 'kept:skill:tidy']);
+  await it.press(key);
+  assert.deepEqual(session.items, ['kept:skill:lint', 's-tidy']);
+});
+
+test('a press on many rows, held while the Kit is loaded, adds and takes out nothing', async (t) => {
+  // Its words as the mouse goes down, and whether tidy is in then.
+  for (const [key, words, tidy] of [['kits:group:other', 'Remove Other from Kit', true], ['kits:group:other', 'Add Other to Kit', false], ['kits:all', 'Clear selection', true], ['kits:all', 'Select all', false]]) {
+    await t.test(words, async (t) => {
+      const it = await lintShared(t);
+      const { session } = it.kit;
+      if (tidy) await it.press('kits:row:other:tidy');
+      assert.equal(it.find(key).attributes['aria-label'] || it.find(key).textContent, words);
+      await loadUnder(it, [lintRow], key);
+      await release(it, key);
+      assert.deepEqual(session.items, ['kept:skill:lint']);
+      await it.press(key);
+      assert.deepEqual(session.items, ['kept:skill:lint', 's-tidy']);
     });
   }
 });
@@ -620,44 +662,6 @@ test('a press on another copy of a pick that went back meanwhile changes nothing
   heard.pointerup({});
   await it.settle();
   assert.deepEqual(session.items, [item, 's-tidy']);
-});
-
-const GONE = 'Not in this project and client';
-
-test('the reason of a skill that was away goes when it is back on its row, also when that is read on the shelf', async (t) => {
-  for (const shelf of [false, true]) {
-    await t.test(shelf ? 'shelf' : 'builder', async (t) => {
-      const it = await lintShared(t);
-      it.left(GONE);
-      if (shelf) await it.press('kits:back');
-      await it.read(['tidy']);
-      for (let n = 0; n < 2000 && !it.kit.session.kept.size; n += 1) await it.settle();
-      it.left(GONE);
-      const why = () => [...it.kit.session.kept.values()].map((one) => one.why);
-      assert.deepEqual(why(), [GONE]);
-      if (!shelf) assert.deepEqual(it.words(), ['kept:skill:lint', `${KEPT} · ${GONE}`]);
-      // Another read while it is away.
-      await it.read(['tidy']);
-      assert.deepEqual(why(), [GONE]);
-      await it.read(['lint', 'tidy']);
-      if (shelf) await it.press('kits:resume');
-      assert.deepEqual(it.words(), ['other:lint', KEPT]);
-    });
-  }
-});
-
-test('the reason of a skill that never left its row stays, and Local copy differs goes before it', async (t) => {
-  const it = await lintShared(t);
-  it.left('May hold a secret');
-  await it.read(['lint', 'tidy']);
-  for (let n = 0; n < 2000 && !it.kit.session.kept.size; n += 1) await it.settle();
-  it.left('');
-  await it.read(['lint', 'tidy']);
-  assert.deepEqual(it.words(), ['other:lint', `${KEPT} · May hold a secret`]);
-  it.answers['/api/kits/compare'] = { rows: [{ ordinal: 1, key: 'edits' }] };
-  await it.read(['lint', 'tidy']);
-  await it.settle();
-  assert.deepEqual(it.words(), ['other:lint', `${KEPT} · Local copy differs`]);
 });
 
 const UNSURE = 'Could not tell whether the link was made. Check your GitHub gists before sharing again.';

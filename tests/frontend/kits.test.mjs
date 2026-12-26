@@ -627,33 +627,10 @@ test('a shared pick that can no longer go returns to its shared row, and no file
   assert.deepEqual([asks[1].body.items, asks[1].body.base, asks[1].body.keep], [[A.id], 'AB', [2]]);
   const [item] = session.items;
   assert.deepEqual([session.picked, session.items], [[A.id], [item, A.id]]);
-  assert.deepEqual(session.kept.get(item), { ...packRow(2, B.name), why: 'Not in this project and client', in: true });
+  assert.deepEqual(session.kept.get(item), { ...packRow(2, B.name), in: true });
   await answer(docAnswer('AB again', { shared: [asRef(A, 1)], kept: [{ ...packRow(2, B.name), at: 2 }], package: true }));
   assert.equal(session.kit, 'AB again');
   assert.deepEqual(views.at(-1).kept, [{ ...packRow(2, B.name), at: 2, item }]);
-});
-
-test('the reason stays over reads of the setup, until the item is taken out or the next base', async () => {
-  const back = async () => {
-    const it = await sharedPair();
-    it.session.ask();
-    await it.answer(docAnswer('A alone', { shared: [asRef(A, 1)], excluded: [left(B, 'Not in this project and client')] }));
-    await it.answer(docAnswer('AB again', { shared: [asRef(A, 1)], kept: [{ ...packRow(2, B.name), at: 2 }], package: true }));
-    it.item = it.session.items[0];
-    it.why = () => it.session.kept.get(it.item)?.why;
-    return it;
-  };
-  const it = await back();
-  it.session.read();
-  it.session.read();
-  assert.equal(it.why(), 'Not in this project and client');
-  it.session.remove(it.item);
-  assert.equal(it.why(), undefined);
-  it.session.addMany([{ id: it.item }]);
-  assert.equal(it.why(), undefined);
-  const next = await back();
-  next.session.settle(next.session.attempt(), [refRow(1, A.name), packRow(2, B.name)]);
-  assert.deepEqual([...next.session.kept.values()].map((row) => row.why), [undefined]);
 });
 
 test('the places of the items are said again when a shared pick goes back', async () => {
@@ -888,7 +865,7 @@ test('after settle each item has the row of the new text', async () => {
   assert.equal(typeof attempt.at.get(A.id).serial, 'number');
   assert.deepEqual([session.kit, it.moved > 0, session.name], [null, true, 'Team Kit']);
   const [item] = session.items;
-  assert.notEqual(item, old);
+  assert.equal(item, old);
   assert.deepEqual(session.kept.get(item), { ...refRow(2, B.name), in: true });
   // The map of before is as it was.
   assert.deepEqual([...before], [[old, { ...refRow(1, B.name), in: true }]]);
@@ -909,20 +886,18 @@ test('settle leaves a name typed since the press', async () => {
   assert.deepEqual([attempt.name, it.session.name], ['Team Kit', 'Later']);
 });
 
-test('a kept row taken out before the press is gone after settle, and its old id does nothing', async () => {
+test('a kept row taken out before the press is gone after settle, and its id does nothing', async () => {
   const it = opened(refRow(1, A.name), refRow(2, B.name));
   const { session } = it;
-  const [a, b] = session.items;
+  const [, b] = session.items;
   session.remove(b);
   await it.share('A', { kept: [{ ...refRow(1, A.name), at: 1 }] }, [refRow(1, A.name)]);
   assert.deepEqual([names(session), session.kept.size], [[A.name], 1]);
   const items = session.items;
   it.views.length = 0;
-  for (const old of [a, b]) {
-    assert.equal(session.addMany([{ id: old }]), false);
-    assert.equal(session.remove(old), false);
-    session.block(old, 'x');
-  }
+  assert.equal(session.addMany([{ id: b }]), false);
+  assert.equal(session.remove(b), false);
+  session.block(b, 'x');
   assert.deepEqual([session.items, session.picked, session.blocked.size, it.views.length], [items, [], 0, 0]);
 });
 
@@ -1089,6 +1064,45 @@ test('settle with a row missing changes nothing', async () => {
   assert.deepEqual([asks.at(-1).body.base, asks.at(-1).body.keep], ['BASE', [1]]);
   assert.equal(session.settle(attempt, [refRow(1, A.name), refRow(2, B.name)]), true);
   assert.deepEqual([names(session), it.moved], [[B.name, A.id], 1]);
+});
+
+test('a change by the person does not move the kept items', () => {
+  const it = opened(refRow(1, A.name));
+  const [a] = it.session.items;
+  it.session.addMany([A], { swap: true });
+  it.session.addMany([{ id: a }], { swap: true });
+  it.session.remove(a);
+  assert.equal(it.moved, 0);
+});
+
+test('the version grows with each change of the items, and with nothing else', async () => {
+  const it = await sharedPair();
+  const { session, answer } = it;
+  let was = session.version;
+  const grew = (act, yes, name) => {
+    act();
+    assert.equal(session.version > was, yes, name);
+    was = session.version;
+  };
+  grew(() => session.addMany([C]), true, 'add');
+  grew(() => session.addMany([C]), false, 'add again');
+  grew(() => session.setName('Other'), false, 'name');
+  grew(() => session.setFiles(true), false, 'the switch, nothing goes back');
+  grew(() => session.take(C.id, 'c'.repeat(24)), false, 'a public copy');
+  grew(() => session.remove(C.id), true, 'remove');
+  grew(() => session.remove(C.id), false, 'remove again');
+  grew(() => session.ask(), false, 'ask');
+  await answer(docAnswer('AB', { shared: [asRef(A, 1)], packed: [asFiles(B, 2)], package: true }));
+  grew(() => session.read(), false, 'an answer, and a read');
+  session.ask();
+  await answer(docAnswer('x', { shared: [asRef(A, 1)], excluded: [left(B)] }));
+  grew(() => {}, true, 'a pick went back');
+  await answer(docAnswer('AB', { shared: [asRef(A, 1)], kept: [{ ...packRow(2, B.name), at: 2 }], package: true }));
+  grew(() => session.settle(session.attempt(), [refRow(1, A.name), packRow(2, B.name)]), true, 'settle');
+  grew(() => session.clear(), true, 'clear');
+  // The same items, of another text.
+  grew(() => session.adopt({ text: 'NEW', rows: [packRow(1, B.name)], name: '' }), true, 'adopt');
+  grew(() => session.drop(), true, 'drop');
 });
 
 test('frozen with the name too, the name stays as it is', () => {

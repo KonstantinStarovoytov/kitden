@@ -8,18 +8,16 @@
 //   too. `copies`: the inventory ids the row stands for (rowPicks, keepCopies). A plugin's row also
 //   has `plugin`, its id ("name@market"; `name` is what the client shows), and `market`, where its
 //   marketplace comes from ("github.com/owner/repo"), each null when not known.
-// Group = { id: string, label: string, rows: Row[] }: `id` is "plugins", a task id or "other".
+// Group = { id: string, label: string, rows: Row[] }: `id` is "kept", "plugins", a task id or "other".
 // Item = { id: string, kind: "plugin"|"skill", name: string }
 // A kept item (kit-share.js shareSession `kept`) goes in as it was shared. It is never this computer's
-// copy: it stands beside a row of the same name (`copies`), or in a last group of its own (placeKept).
-import { FILES_IN, fileCount, KIT_ITEMS, LEFT_OUT, PUBLIC_SOURCE, shareItems } from "./kit-share.js";
+// copy, and has a row of its own in the first group, "kept" (withShared).
+import { FILES_IN, fileCount, keptItem, KIT_ITEMS, LEFT_OUT, PUBLIC_SOURCE, shareItems } from "./kit-share.js";
 import { KIT_WHY, kitRows, roomWords } from "./kit-draft.js";
 import { TASKS } from "./words.js";
 
-export const KEPT = "Kept as shared";
-export const KEPT_HERE = "Kept from this Kit";
-// What /api/kits/compare says of this computer's copy (`key`), beside a kept item's words.
-export const differsWords = (key) => ({ edits: "Local copy differs", yours: "Local copy differs", source: "Different local source" })[key] || "";
+export const SHARED_COPY = "Shared copy";
+export const DIFFERS = "Local copy differs";
 
 // Whether `item` (an id of the session's items) is a kept one.
 export const isKept = (item) => Boolean(item) && item.startsWith("kept:");
@@ -53,56 +51,31 @@ export function buildGroups(answer, map, client, tasksOf) {
 }
 
 // `groups` with, on each row, also the copies its entry stood for in `before` (the groups on screen):
-// the answers do not name a copy that another one hides, and a pick may be one. A kept item gets its
-// place anew each time (placeKept).
+// the answers do not name a copy that another one hides, and a pick may be one.
 export function keepCopies(groups, before) {
   const had = new Map();
   for (const { own, id, copies } of (before || []).flatMap((group) => group.rows)) {
-    had.set(own, [...(had.get(own) || []), ...[id, ...copies].filter((one) => one && !isKept(one))]);
+    had.set(own, [...(had.get(own) || []), ...[id, ...copies].filter(Boolean)]);
   }
   return groups.map((group) => ({ ...group, rows: group.rows.map((one) => ({ ...one, copies: [...new Set([...one.copies, ...(had.get(one.own) || [])])] })) }));
 }
 
-// The ids in `items` that `row` holds: its own, another copy of the same item, or a kept item.
+// The ids in `items` that `row` holds: its own, or another copy of the same item.
 export const rowPicks = ({ id, copies = [] }, items) => items.filter((one) => one === id || copies.includes(one));
 
-// What makes two items the same in a Kit's file (kit_files.py identity): a skill's name, a plugin's
-// repository and name, a server's name in the registry. Case does not count.
-const identity = ({ kind, name, fields }) => (kind === "plugin" ? `${fields.repo}/${name}` : name).toLowerCase();
-
-// Whether `row` is for the kept item `one`. A plugin's marketplace must be the repository, as in
-// itemFields (kits-details.js). A server has no row: no row is of its kind.
-function sameItem(row, one) {
-  if (row.kind !== one.kind) return false;
-  if (row.kind === "skill") return row.name.toLowerCase() === identity(one);
-  return Boolean(row.plugin) && row.plugin.toLowerCase().startsWith(`${one.name.toLowerCase()}@`) && row.market?.toLowerCase() === `github.com/${one.fields.repo}`.toLowerCase();
+// `groups` after one of the items of `kept` (shareSession `kept`), in the order of the file. One that
+// was taken out keeps its row.
+export function withShared(groups, kept) {
+  if (!kept.size) return groups;
+  const rows = [...kept.values()].sort((a, b) => a.row - b.row).map((one) => {
+    const id = keptItem(one);
+    return { key: id, id, kind: one.kind, name: one.name, why: null, bulk: false, copies: [] };
+  });
+  return [{ id: "kept", label: SHARED_COPY, rows }, ...groups];
 }
 
-// The rows of `groups` for the kept item `one`: exactly one inventory id that can be picked is the same
-// item. Else none.
-export function localRows(groups, one) {
-  const same = groups.flatMap((group) => group.rows).filter((row) => row.id && !row.gone && sameItem(row, one));
-  return new Set(same.map((row) => row.id)).size === 1 ? same : [];
-}
-
-// `groups` with each item of `kept` (shareSession `kept`) in its place. One with localRows joins `copies` of the rows with that id, while they hold none of
-// `picked` (ids). Else it has a row under Kept from this Kit, also while it is out. The key names the
-// item, not its number, which changes with each new base.
-export function placeKept(groups, kept, picked) {
-  const joins = new Map(); // an inventory id -> the kept items beside it
-  const apart = [];
-  for (const [item, one] of [...kept].sort(([, a], [, b]) => a.row - b.row)) {
-    const same = localRows(groups, one);
-    if (same.length && !same.some((row) => rowPicks(row, picked).length)) {
-      joins.set(same[0].id, [...(joins.get(same[0].id) || []), item]);
-    } else apart.push({ key: `kept:${one.kind}:${identity(one)}`, id: item, kind: one.kind, name: one.name, why: null, bulk: false, copies: [] });
-  }
-  const placed = groups.map((group) => ({ ...group, rows: group.rows.map((row) => (joins.has(row.id) && !row.gone ? { ...row, copies: [...row.copies, ...joins.get(row.id)] } : row)) }));
-  return apart.length ? [...placed, { id: "kept", label: KEPT_HERE, rows: apart }] : placed;
-}
-
-// The rows a bulk press may take, with `items` (ids) in the Kit: none that holds a kept item.
-export const bulkRows = (rows, items) => rows.filter((row) => row.bulk && !rowPicks(row, items).some(isKept));
+// The rows a bulk press may take.
+export const bulkRows = (rows) => rows.filter((row) => row.bulk);
 
 // The items a bulk press on `rows` takes: each id once, however many rows hold it.
 function bulkItems(rows) {
@@ -122,9 +95,9 @@ export function shelfCards(groups, limit = KIT_ITEMS) {
 
 // A press on all of `rows` with `items` (ids) in the Kit: with all of them in it removes them, else
 // it adds the rest; past the limit it adds none and says the room left. A row with another copy
-// picked is in: its own id is not added. A row with a kept item is left alone.
+// picked is in: its own id is not added.
 export function bulkPress(rows, items, limit = KIT_ITEMS) {
-  const mine = bulkRows(rows, items);
+  const mine = bulkRows(rows);
   const held = new Set(mine.flatMap((row) => rowPicks(row, items)));
   const add = bulkItems(mine.filter((row) => !rowPicks(row, items).length));
   if (!add.length) return { add, remove: [...held], room: null };
@@ -156,11 +129,11 @@ export function rowView(id, items, view) {
 }
 
 // The same for a kept item that is in (a row of shareSession `kept`). It needs no answer: it goes in as
-// it is, but not when it may not be sent (`blocked`). `differs`: differsWords.
-export function keptView({ files = [], why, blocked }, differs) {
-  if (blocked) return as("left", blocked, { files });
-  const more = differs || why;
-  return as("kept", more ? `${KEPT} · ${more}` : KEPT, { files });
+// it is, but not when it may not be sent (`blocked`). `differs`: this computer's copy is another one.
+export function keptView({ files, blocked }, differs) {
+  if (blocked) return as("left", blocked, { files: files || [] });
+  const form = files ? `${FILES_IN} · ${fileCount(files.length)}` : PUBLIC_SOURCE;
+  return as("kept", differs ? DIFFERS : form, { files: files || [] });
 }
 
 // Whether a row (`now`: its rowView) has Choose a public copy… on it. Other reasons that a choice can

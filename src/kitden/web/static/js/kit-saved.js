@@ -7,7 +7,6 @@
 // twice or by itself, and nothing is stored: a reload ends it. What an answer proves is held before the
 // session hears of it: that may draw the page.
 import { postJson } from "./api.js";
-import { differsWords } from "./kit-build.js";
 import { gistLink, LINK_COPIED, NOT_COPIED, OPEN_GITHUB } from "./kit-share.js";
 
 export const UPDATE_UNSURE = "Could not tell whether the update was saved.";
@@ -318,16 +317,14 @@ export const canLoad = ({ saver }) => Boolean(saver.saved) && !running();
 // The server deletes only the revision held here. Load from GitHub gives one that is not known.
 export const canDelete = (kit) => canLoad(kit) && kit.saver.saved.revision !== null;
 
-// Ask how this computer's copies differ from the kept items of `kit`, also { project, client, differs }
-// (item -> differsWords): the text of the base is compared here, and nothing is sent to GitHub. The
-// marks of an older base go at once. Only the answer to the newest ask counts, and none once
-// `kit.comparing` was set to null (a scan began) or the Kit went. A failed one leaves no mark. True
-// when the marks may have changed.
+// Ask which kept items of `kit`, also { project, client, differs }, have another copy on this computer
+// (`differs`, a Set): the text of the base is compared here, and nothing is sent to GitHub. Only the
+// answer to the newest ask counts, and none once `kit.comparing` was set to null (a scan began) or the
+// Kit went. A failed one leaves no mark. True when the marks may have changed.
 export async function compareKept(kit, post = postJson) {
   const { project, client, session, saver } = kit;
   const mine = {};
   kit.comparing = mine;
-  kit.differs = new Map([...kit.differs].filter(([item]) => session.kept.has(item)));
   if (!saver.saved || !session.kept.size) return false;
   let answer = null;
   try {
@@ -337,8 +334,8 @@ export async function compareKept(kit, post = postJson) {
   }
   if (kit.comparing !== mine || !saver.saved) return false;
   const rows = answer?.ok && Array.isArray(answer.data?.rows) ? answer.data.rows : [];
-  const words = new Map(rows.map(({ ordinal, key }) => [ordinal, differsWords(key)]));
-  kit.differs = new Map([...session.kept].map(([item, { row }]) => [item, words.get(row)]).filter(([, differs]) => differs));
+  const other = rows.filter(({ key }) => key === "edits" || key === "yours").map(({ ordinal }) => ordinal);
+  kit.differs = new Set([...session.kept].filter(([, { row }]) => other.includes(row)).map(([item]) => item));
   return true;
 }
 
