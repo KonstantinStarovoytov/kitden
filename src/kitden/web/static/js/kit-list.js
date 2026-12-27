@@ -12,6 +12,8 @@ import { away, GH_HELP } from "./kits-builder.js";
 import { pressesOnce } from "./press.js";
 
 const LIST = "/api/kits/mine";
+// Said of a card of another account. The server adds that a new Kit will use it: not one started here.
+export const ACCOUNT_OTHER = "Another GitHub account is signed in.";
 
 // Newest first. One with no date was made just now.
 const byDate = ({ updated: a }, { updated: b }) => {
@@ -105,7 +107,7 @@ export function kitList({ show, post = postJson, copy = (text) => navigator.clip
     },
     ended({ kit = null, refused = null } = {}) {
       busy = null;
-      failed = refused;
+      failed = refused?.state === "account" ? { ...refused, message: ACCOUNT_OTHER } : refused;
       if (kit) put({ kit }, kit.id);
       show();
     },

@@ -12,6 +12,7 @@ globalThis.fetch = () => { throw new Error('A test asked the network.'); };
 
 const JS = '../../src/kitden/web/static/js';
 const { shareSession } = await import(`${JS}/kit-share.js`);
+const { ACCOUNT_OTHER } = await import(`${JS}/kit-list.js`);
 const SOURCE = readFileSync(new URL(`${JS}/kit-saved.js`, import.meta.url), 'utf8');
 const SERVER = readFileSync(new URL('../../src/kitden/kit_link.py', import.meta.url), 'utf8');
 
@@ -132,9 +133,10 @@ test('the words are the pinned ones, and the server has the same', () => {
     CANNOT_SEND: 'One item cannot be sent. Take it out.',
     DELETE_UNSURE: 'Could not tell whether the Kit was deleted.',
     BUSY: 'Kitden is busy.',
+    ACCOUNT_OTHER: 'Another GitHub account is signed in.',
   };
   for (const [name, said] of Object.entries(words)) {
-    assert.equal(W[name], said);
+    assert.equal({ ...W, ACCOUNT_OTHER }[name], said);
     assert.ok(new RegExp(`^${name} = (\\(\\n    )?"${said.replaceAll('.', '\\.')}"`, 'm').test(SERVER), name);
   }
   assert.equal(W.HISTORY, 'GitHub keeps earlier versions: a file you take out can still be read there.');

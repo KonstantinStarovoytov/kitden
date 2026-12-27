@@ -1358,10 +1358,9 @@ test('a refused list keeps the cards, says why, and gives the sign-in command', 
   await it.go('kits:mine:more');
   assert.deepEqual([it.names(), it.has(other), it.shown('kits:mine:more'), it.shown('kits:mine:command')], [['Alpha'], true, true, false]);
   // A card of the account from before is refused too.
-  const longer = `${other} A new Kit will use it.`;
-  it.answers[OPEN] = { refused: 409, detail: longer, state: 'account', now: 2 };
+  it.answers[OPEN] = { refused: 409, detail: `${other} A new Kit will use it.`, state: 'account', now: 2 };
   await it.go(card(IDA));
-  assert.deepEqual([it.names(), it.has(longer), it.find('kits:back')], [['Alpha'], true, undefined]);
+  assert.deepEqual([it.names(), it.has(other), it.find('kits:back')], [['Alpha'], true, undefined]);
   it.answers[MINE] = { refused: 409, detail: 'The GitHub CLI cannot make gists yet.', state: 'sign_in', help: 'gh auth refresh -h github.com -s gist' };
   await it.go(SHOW);
   const details = () => it.part((part) => part.tag === 'details');
