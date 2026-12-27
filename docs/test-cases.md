@@ -7490,8 +7490,11 @@ the Kitden gateway; the page on port 47800.
 
 **Why:** the tests use a stand-in for GitHub; the real one must keep the link and lose the gist.<br>
 **Needs:** `gh`, signed in to your own GitHub account; a project with a public skill or one of your
-own that holds nothing private. The owner's yes before each run: it writes to a real account. This
-case has never been done.
+own that holds nothing private. The owner's yes before each run: it writes to a real account. Done
+once, 2026-12-27 (`gh` 2.103.3): every step held but "Link copied", which was not seen (the browser
+used refused the clipboard). After **Update** the gist's page showed the new name about a minute
+later. After **Delete** the gist's page was gone within a minute; the file's own address still
+answered one minute later and was gone after five.
 
 | # | Step | Expect |
 |---|---|---|
