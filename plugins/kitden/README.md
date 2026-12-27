@@ -112,8 +112,9 @@ cannot be shared from it yet). With **Include files** on it also reads the text 
 skills you pick and puts it in the file; **Use local** does so for one shared skill. You can read
 the text on the page before you save or share.
 **Share link** runs your own `gh` to put that file in a secret gist in your GitHub account;
-**Update** changes the same gist and **Delete** removes it. Anyone with the link can read it, and
-Kitden never reads your GitHub token. Opening a Kit link
+**Update** changes the same gist and **Delete** removes it. Anyone with the link can read it.
+**Show** lists the Kits you shared, also with your `gh`. Kitden never reads your GitHub token.
+Opening a Kit link
 reads that gist's one file from `gist.githubusercontent.com`, with no sign-in. `kitden show` and
 the MCP server do not read Kits. The page compares a Kit on this computer, with only the project and client you choose,
 and keeps nothing of it. It can add a Kit's missing skills to that project:

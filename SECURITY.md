@@ -149,6 +149,13 @@ gist exactly as the page holds it. `gh` then deletes it, once. A change made els
 check and the delete goes with the gist. When the end is not clear, Kitden cannot tell whether the
 gist is gone, and says so.
 
+**Show**, **Refresh** and **Load more** list the Kits you shared (`POST /api/kits/mine`). Each press
+makes two reads: `gh` says which account is signed in, then gives one page of its gists. The page
+gets the account's number and, of each gist with a Kit file, its address, name and date, and whether
+it looks like one Kitden can open. Of the answer's headers Kitden uses only the names of the
+sign-in's scopes, to tell "no Kits" from "may not see gists"; none is kept or shown. The list only
+reads, and a card you open is checked again by its id.
+
 ## Open a Kit link
 
 Here the person's text never becomes the address Kitden reads: Kitden builds one fixed address
