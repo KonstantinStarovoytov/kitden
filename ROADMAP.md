@@ -15,7 +15,7 @@ What Kitden does today and what comes next. Ideas and bugs:
   **Shared copy**, and **Use local** takes the copy on this computer for the next **Update**
   (#419).
 - **Your Kits:** **Show** on the Kits page lists the Kits you shared, on any computer where `gh` is
-  signed in to the same account. A card opens one to update or delete it.
+  signed in to the same account. A card opens one to update or delete it (#420).
 
 ### 2.1.1
 
