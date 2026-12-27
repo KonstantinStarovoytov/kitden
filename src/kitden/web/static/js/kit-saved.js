@@ -48,11 +48,9 @@ export function kitDate(updated, now = new Date()) {
 // The run that is out on this page, across Kits: a promise that ends with it, or null.
 let out = null;
 export const running = () => out;
-// The account of the last good share, load or list read on this page, or null.
+// The account of the last good share or load on this page, or null: for a Kit begun before any list was
+// on screen.
 let known = null;
-export function learn(account) {
-  known = account;
-}
 
 const isText = (value) => typeof value === "string";
 const isAccount = (value) => Number.isInteger(value) && value > 0;
@@ -113,9 +111,10 @@ export function reach(post, url, body) {
 // may have changed; `ended()` that a run is over: the page then draws the Kit from the saver and asks
 // for its file when it has none. `copy(text)` writes the clipboard. `heard(got, id)` gets each answer
 // with a Kit or of a delete, also when this Kit went: `id` is the gist asked for, none for a share.
-// The page calls `changed()` on each change the person makes, the name too.
-export function savedKit({ session, show, ended, post = postJson, copy = (text) => navigator.clipboard.writeText(text), heard = () => {} }) {
-  let expected = known; // the account a new Kit goes to: a later list of another one does not change it
+// The page calls `changed()` on each change the person makes, the name too. `account`: the one of the
+// list on screen, or null.
+export function savedKit({ session, show, ended, post = postJson, copy = (text) => navigator.clipboard.writeText(text), heard = () => {}, account: listed = null }) {
+  let expected = listed ?? known; // the account a new Kit goes to: a later list of another one does not change it
   let saved = null;
   let unsure = false; // an update may be on GitHub that `saved` does not have
   let run = null; // the run that is out: { kind, left }
@@ -232,8 +231,8 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
     get unseen() { return unseen; },
     seen() { unseen = false; },
 
-    // The first account that is known after this Kit was started is its own too.
-    expect() { expected ??= known; },
+    // A Kit begun with no known account takes the one of the first list.
+    expect(account) { expected ??= account; },
     // This Kit is the one just read from GitHub (`isOpened`): what was edited here goes.
     start(got) {
       keep(got, got.text);

@@ -1795,3 +1795,69 @@ test('a Kit started before the first list keeps the account of that list', async
   assert.equal(it.posts('/api/kits/link').at(-1).account, 1);
   await it.answer({ refused: 409, detail: 'Another GitHub account is signed in. A new Kit will use it.', state: 'account', now: 2 });
 });
+
+test('a new Kit goes to the account whose list was on screen when it began', async (t) => {
+  // Each way ends with a new Kit in the builder; `wanted`: the account its Share link names.
+  const ways = {
+    'an older Kit of account 1 was loaded over the list of account 2': [2, async (t) => {
+      const it = await onShelf(t, await lintShared(t), [ROWB], { account: 2 });
+      await it.go(SHOW);
+      await it.press('kits:resume');
+      it.answers[OPEN] = { ...it.answers['/api/kits/link'], text: 'FILE' };
+      it.answers['/api/kits/export'] = exported;
+      await it.kit.saver.load();
+      await fileThere(it);
+      await it.press('kits:back');
+      assert.deepEqual(it.names(), ['Beta']);
+      await it.press('kits:new');
+      return it;
+    }],
+    'the list of account 2 came while the mouse was down on New Kit': [1, async (t) => {
+      const it = await mineKit(t, [ROWA]);
+      await it.go(SHOW);
+      const answer = it.hold(MINE);
+      await it.press(SHOW);
+      mouseDown(it, 'kits:new');
+      await answer({ account: 2, kits: [ROWB], more: false, unread: 0 });
+      assert.deepEqual(it.names(), ['Alpha']);
+      await release(it, 'kits:new');
+      return it;
+    }],
+    'the list of account 2 came under the question of New Kit': [1, async (t) => {
+      const it = await mineKit(t, [ROWA]);
+      await it.go(SHOW);
+      await it.press('kits:new');
+      await it.press('kits:row:other:tidy');
+      await it.press('kits:back');
+      const answer = it.hold(MINE);
+      await it.press(SHOW);
+      await it.press('kits:new');
+      await answer({ account: 2, kits: [ROWB], more: false, unread: 0 });
+      await it.press('kit:switch');
+      return it;
+    }],
+    'Refresh showed account 2 after it began': [1, async (t) => {
+      const it = await mineKit(t, [ROWA]);
+      await it.go(SHOW);
+      await it.press('kits:new');
+      await it.press('kits:row:other:tidy');
+      await it.press('kits:back');
+      it.lists([ROWB], { account: 2 });
+      await it.go(SHOW);
+      assert.deepEqual(it.names(), ['Beta']);
+      await it.press('kits:resume');
+      return it;
+    }],
+  };
+  for (const [way, [wanted, begin]] of Object.entries(ways)) {
+    await t.test(way, async (t) => {
+      const it = await begin(t);
+      await it.press('kits:row:other:lint');
+      it.answers['/api/kits/export'] = { kit: 'NEW', shared: it.kit.session.items.map((item, n) => ({ item, label: null, at: n + 1 })), packed: [], excluded: [], kept: [], package: false };
+      await fileThere(it);
+      it.answers['/api/kits/link'] = { refused: 502, detail: NO_ANSWER, state: 'no_answer' };
+      await it.go('kits:link');
+      assert.equal(it.posts('/api/kits/link').at(-1).account, wanted);
+    });
+  }
+});

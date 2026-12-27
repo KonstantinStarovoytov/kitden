@@ -45,14 +45,14 @@ function make() {
     await settle();
   };
   it.sent = () => it.asks.map(({ url, body }) => ({ url, body }));
-  // A new Kit with one skill and its file, that tells the list what it hears.
+  // A new Kit with one skill and its file, that tells the list what it hears. The list is on screen.
   it.draft = async () => {
     const session = shareSession({ show() {}, post: async () => ok({ kit: 'T', excluded: [], packed: [], package: false, kept: [], shared: [{ item: 's-a', label: null, at: 1 }] }) });
     session.hold({ project: 'p1', client: 'codex' });
     session.addMany([{ id: 's-a', kind: 'skill', name: 'a' }]);
     await session.ask();
     const kit = { session };
-    kit.saver = savedKit({ session, post, show() {}, ended() { session.ask(); }, copy: async () => {}, heard: it.list.heard });
+    kit.saver = savedKit({ session, post, show() {}, ended() { session.ask(); }, copy: async () => {}, heard: it.list.heard, account: it.list.account });
     return kit;
   };
   return it;
@@ -82,14 +82,14 @@ async function shareOf(it, kit, press = 'share', answer = no('limit', 'Not now.'
 test('a draft made before any list takes the account of the first one, and keeps it', async () => {
   const it = make();
   const kit = await it.draft();
-  kit.saver.expect();
+  kit.saver.expect(it.list.account);
   assert.equal(await shareOf(it, kit), undefined);
   it.list.read();
   await it.reply(mine([]));
-  kit.saver.expect();
+  kit.saver.expect(it.list.account);
   it.list.read();
   await it.reply(mine([], { account: 2 }));
-  kit.saver.expect();
+  kit.saver.expect(it.list.account);
   assert.equal(await shareOf(it, kit), 1);
 });
 
@@ -197,7 +197,7 @@ test('the account of the last list is the one a new Kit is shared to', async () 
   const old = await it.draft();
   it.list.read();
   await it.reply(mine([], { account: 2 }));
-  old.saver.expect();
+  old.saver.expect(it.list.account);
   assert.equal(await shareOf(it, old), 1);
   assert.equal(await shareOf(it, old, 'shareAsNew'), 1);
   assert.equal(await shareOf(it, await it.draft()), 2);

@@ -6,7 +6,7 @@
 // `listNodes` draws it: Your Kits, on the shelf (kits-page.js).
 import { postJson } from "./api.js";
 import { button, el, plural, reportError } from "./dom.js";
-import { BUSY, COPY_COMMAND, GH_NO_ANSWER, isOpened, kitDate, learn, OPEN, reach, RUN_THIS } from "./kit-saved.js";
+import { BUSY, COPY_COMMAND, GH_NO_ANSWER, isOpened, kitDate, OPEN, reach, RUN_THIS } from "./kit-saved.js";
 import { NO_NAME, NOT_COPIED } from "./kit-share.js";
 import { away, GH_HELP } from "./kits-builder.js";
 import { pressesOnce } from "./press.js";
@@ -88,7 +88,6 @@ export function kitList({ show, post = postJson, copy = (text) => navigator.clip
     async read() {
       await ask("read", 1, null, (list) => {
         account = list.account;
-        learn(account);
         hold(list.kits);
       });
     },

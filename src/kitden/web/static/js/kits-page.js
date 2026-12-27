@@ -221,7 +221,7 @@ function newKit(project) {
     showNote(kit);
   };
   const session = shareSession({ show, rows: () => drawMoved(kit) });
-  const saver = savedKit({ session, show: () => showSaved(kit), ended: () => runEnded(kit), heard: myKits.heard });
+  const saver = savedKit({ session, show: () => showSaved(kit), ended: () => runEnded(kit), heard: myKits.heard, account: seenAccount });
   // A pause may end with the file still there: it is not made again.
   const quiet = quietAsk({ ask: () => { if (session.items.length && session.kit === null) session.ask(); } });
   session.hold({ project, client });
@@ -257,12 +257,16 @@ function startKit(id) {
 const mineBox = el("div", "kits-mine");
 const myKits = kitList({ show: () => {
   if (draft) {
-    draft.saver.expect(); // a list read may be the first to name an account
+    draft.saver.expect(myKits.account); // a list read may be the first to name an account
     updateBuilder(draft); // its GitHub buttons are off while a read is out
   }
-  afterPress(drawMine);
+  afterPress(() => { if (withFocusKey($("#main"), "kits:mine:read")) drawMine(); });
 } });
+// The account of the list as last drawn on the page, or null: a new Kit goes there. Set only as the list
+// is drawn on the shelf: a newer answer may wait for a press to end, or for the shelf.
+let seenAccount = null;
 function drawMine() {
+  seenAccount = myKits.account;
   const at = document.activeElement;
   const had = mineBox.contains(at);
   mineBox.replaceChildren(...listNodes(myKits, { hidden: draft?.saver.saved?.id ?? null, card: shelfCard, open: openMine }));
