@@ -1571,6 +1571,46 @@ test('after Clear and switch a card that could not be read leaves the unsent Kit
   }
 });
 
+test('a warning seen over the question of a card that could not be read is not shown again', async (t) => {
+  const it = await onShelf(t, await readyToShare(t));
+  await it.go(SHOW);
+  await it.press('kits:resume');
+  await it.press('kits:link');
+  await it.press('kits:back');
+  await it.answer({ refused: 502, detail: UNSURE, state: 'unsure' });
+  const question = () => ['Clear this Kit and switch?', UNSURE].map(it.has);
+  await it.press(card(IDA));
+  assert.deepEqual(question(), [true, true]);
+  it.answers[OPEN] = { refused: 502, detail: NO_ANSWER, state: 'no_answer' };
+  await it.go('kit:switch');
+  assert.deepEqual([it.has(NO_ANSWER), Boolean(it.find('kits:resume'))], [true, true]);
+  await it.press(card(IDA));
+  assert.deepEqual(question(), [true, false]);
+  await it.press('kit:cancel');
+});
+
+test('the second click of a double click on Clear and switch does not open the Kit in work', async (t) => {
+  const it = await unsentAsked(t);
+  await it.press('kits:resume', 2); // it stands where the button was
+  assert.equal(it.shown('kits:back'), false);
+  it.answers['/api/kits/export'] = exported;
+  await it.answerOpen(wholeOf(ROWA));
+  assert.equal(it.kit.saver.saved?.id, IDA);
+  await fileThere(it);
+});
+
+test('a card still being read opens nothing after New Kit was confirmed in a scan', async (t) => {
+  const it = await unsentAsked(t);
+  await it.press('kits:new');
+  readStarts();
+  await it.press('kit:switch');
+  const { kit } = it;
+  focuses.length = 0;
+  await it.answerOpen(wholeOf(ROWA));
+  assert.deepEqual([it.kit === kit, it.shown('kits:back'), it.shown('kits:resume'), focuses, it.alerts()], [true, false, false, [], false]);
+  await it.read(['lint', 'tidy']);
+});
+
 test('after Clear and switch, a shelf left before the answer keeps the unsent Kit as it was', async (t) => {
   const ways = {
     'back in the Kit': (it) => it.press('kits:resume'),

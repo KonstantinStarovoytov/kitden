@@ -117,7 +117,7 @@ let client = "";
 // The Kit someone sent, on screen (kits-opened.js), or null.
 let opened = null;
 // Counts each time the shelf is left: for another screen, Kitden page, project or client. Also each
-// Cancel of the question on it.
+// answer to the question on it.
 let shelfTurn = 0;
 let shelfPlace = null;
 function notePlace() {
@@ -448,6 +448,7 @@ function question(trouble) {
     if (event.detail > 1) return; // of a double click on what asked
     if (warnsFirst(told)) return;
     waiting = null;
+    shelfTurn += 1; // a card still being read opens nothing after this press
     if (trouble) return clearKit(told);
     if (told) draft.saver.seen(); // the Kit may stay
     return next();
@@ -513,7 +514,12 @@ export function cardNote(kit) {
 
 const resumeCard = (kit) => shelfCard({
   key: "kits:resume", mark: "layers", label: kit.session.name.trim() || NO_NAME, note: cardNote(kit),
-  press: () => { showScreen("build"); render(); focusOn("kits:back"); },
+  press: ({ detail }) => {
+    if (detail > 1) return; // of a double click on Clear and switch, which stood here
+    showScreen("build");
+    render();
+    focusOn("kits:back");
+  },
 });
 
 // The same on the card that is there: its focus and a press on it stay.
