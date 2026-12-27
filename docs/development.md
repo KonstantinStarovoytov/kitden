@@ -370,7 +370,7 @@ app with PKCE and the redirect `http://localhost:47800/sign-in/done`, signed in 
 and **Add access…**; a call works, and a new gateway refreshes the token once it has ended.
 
 Before a release that touches sharing a Kit, also do hand case H10 in `docs/test-cases.md`: share,
-list, update and delete one on GitHub. It was never done.
+list, update and delete one on GitHub. It was done once, on 2026-12-27.
 
 Before a release that touches the skill list limit, also do hand case H8 in
 `docs/test-cases.md`: a limit Kitden writes, checked on a real chat. It was never done.
