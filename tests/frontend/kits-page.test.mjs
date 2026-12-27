@@ -37,6 +37,7 @@ function node(tag) {
     focus() { focuses.push(made.dataset.focus); },
     matches: () => true,
     replaceWith() {},
+    remove() {},
     scrollIntoView() {},
     getAnimations: () => [],
     getBoundingClientRect: () => ({ top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0 }),
@@ -62,6 +63,7 @@ const { cardNote, leaveKits, renderKits } = await import('../../src/kitden/web/s
 const { hasUnsent, kitDate } = await import('../../src/kitden/web/static/js/kit-saved.js');
 const { showView, updateBuilder } = await import('../../src/kitden/web/static/js/kits-builder.js');
 const { startPresses } = await import('../../src/kitden/web/static/js/press.js');
+const { hideToast } = await import('../../src/kitden/web/static/js/toast.js');
 // The page's own listeners for a press of the mouse (press.js), by event.
 const heard = {};
 startPresses({ addEventListener: (type, listener) => { heard[type] = listener; } });
@@ -1468,6 +1470,8 @@ test("a card opens the Kit for the shelf's project and client", async (t) => {
 
 test('what is shared, updated and deleted here shows in the list with no read', async (t) => {
   const it = await onShelf(t, await lintShared(t), [ROWA]);
+  const [dock, find] = [node('div'), document.querySelector];
+  document.querySelector = (selector) => (selector === '#dock' ? dock : find(selector)); // for the toast
   await it.go(SHOW);
   const reads = it.posts(MINE).length;
   const saved = it.answers['/api/kits/link'];
@@ -1485,7 +1489,8 @@ test('what is shared, updated and deleted here shows in the list with no read', 
   await fileThere(it);
   it.kit.remove();
   await it.go('kit:delete');
-  assert.deepEqual([it.names(), it.posts(MINE).length], [['Alpha'], reads]);
+  assert.deepEqual([it.names(), it.posts(MINE).length, dock.children.length], [['Alpha'], reads, 1]);
+  hideToast({ now: true }); // the page of this test goes before its time is over
 });
 
 test('a card asks first when there is unsent work, and once only', async (t) => {
