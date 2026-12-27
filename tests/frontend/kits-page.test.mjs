@@ -1504,9 +1504,11 @@ test('a card asks first when there is unsent work, and once only', async (t) => 
   it.answers['/api/kits/export'] = exported;
   focuses.length = 0;
   await it.press('kit:switch');
-  // The question went, and the shelf waits with the focus on the card.
-  assert.deepEqual([asks(), it.posts(OPEN).length, it.off(card(IDA)), it.find('kits:resume'), focuses.includes(card(IDA))], [false, 1, true, undefined, true]);
+  // The question went, and the shelf waits with the focus on the card. The Kit in work is still there.
+  assert.deepEqual([asks(), it.posts(OPEN).length, it.off(card(IDA)), Boolean(it.find('kits:resume')), focuses.includes(card(IDA))], [false, 1, true, true, true]);
+  const old = it.kit;
   await answer(wholeOf(ROWA));
+  assert.deepEqual([it.kit === old, old.session.items], [false, []]);
   assert.deepEqual([it.posts(OPEN).length, it.kit.saver.saved.id, asks()], [1, IDA, false]);
   await fileThere(it);
   // An update of it is out: no question.
@@ -1517,6 +1519,81 @@ test('a card asks first when there is unsent work, and once only', async (t) => 
   await it.go(card(IDB));
   assert.deepEqual([it.has('Kitden is busy.'), asks(), it.posts(OPEN).length, it.kit.saver.saved.id], [true, false, 1, IDA]);
   await updated({ refused: 502, detail: NO_ANSWER, state: 'no_answer' });
+});
+
+// The shelf with lint in a Kit that is not shared, and a read of card A out after Clear and switch.
+async function unsentAsked(t) {
+  const it = await mineKit(t);
+  await it.go(SHOW);
+  it.answers['/api/kits/export'] = { kit: 'MINE', shared: [{ item: 's-lint', label: null, at: 1 }], packed: [], excluded: [], kept: [], package: false };
+  await it.press('kits:new');
+  await it.press('kits:row:other:lint');
+  await rename(it, 'Mine');
+  await it.press('kits:back');
+  await it.press(card(IDA));
+  it.answerOpen = it.hold(OPEN);
+  await it.press('kit:switch');
+  assert.equal(it.posts(OPEN).length, 1);
+  const { kit } = it;
+  it.same = () => {
+    assert.deepEqual([it.kit === kit, kit.session.items, kit.session.name, kit.session.kit, kit.saver.saved, hasUnsent(kit)], [true, ['s-lint'], 'Mine', 'MINE', null, true]);
+  };
+  return it;
+}
+
+test('after Clear and switch a card that could not be read leaves the unsent Kit in work', async (t) => {
+  const signedOut = 'The GitHub CLI is not signed in.';
+  for (const [way, answer, words] of [
+    ['refused', { refused: 409, detail: signedOut, state: 'sign_in', help: 'gh auth login' }, signedOut], ['lost', null, NO_ANSWER],
+  ]) {
+    await t.test(way, async (t) => {
+      const it = await unsentAsked(t);
+      // One run at a time: the old Kit sends nothing meanwhile.
+      it.kit.saver.share();
+      assert.equal(it.posts('/api/kits/link').length, 0);
+      await it.answerOpen(answer);
+      it.same();
+      assert.deepEqual([it.has(words), Boolean(it.find('kits:resume')), it.off(card(IDA)), it.has('Clear this Kit and switch?')], [true, true, false, false]);
+      await it.press('kits:resume');
+      it.same();
+      assert.equal(it.rows()[0][1], true);
+      // The next press asks again.
+      await it.press('kits:back');
+      await it.press(card(IDA));
+      assert.equal(it.has('Clear this Kit and switch?'), true);
+      await it.press('kit:cancel');
+    });
+  }
+});
+
+test('after Clear and switch, a shelf left before the answer keeps the unsent Kit as it was', async (t) => {
+  const ways = {
+    'back in the Kit': (it) => it.press('kits:resume'),
+    'another Kitden page': async () => {
+      Object.assign(state, { view: 'library' });
+      leaveKits();
+    },
+    'a question that waits': (it) => it.press('kits:new'),
+    // Cancel keeps the Kit, also from the card pressed before.
+    'a question that was cancelled': async (it) => {
+      await it.press('kits:new');
+      await it.press('kit:cancel');
+    },
+  };
+  for (const [way, leave] of Object.entries(ways)) {
+    await t.test(way, async (t) => {
+      const it = await unsentAsked(t);
+      await leave(it);
+      focuses.length = 0;
+      await it.answerOpen(wholeOf(ROWA));
+      it.same();
+      assert.deepEqual([focuses, it.alerts()], [[], false]);
+      Object.assign(state, { view: 'kits' });
+      if (it.find('kit:cancel')) await it.press('kit:cancel');
+      else render();
+      it.same();
+    });
+  }
 });
 
 test('an answer that comes after the shelf was left opens nothing and says nothing', async (t) => {

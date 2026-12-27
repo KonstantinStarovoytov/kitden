@@ -334,9 +334,10 @@ something is not sent. The title is held and dim while either runs.
 While a question, or **Clear Kit** alone, stands in the place of the rows, **Copy link** and "…" are
 off, and the title takes no letters under a question. An open catalog closes when a press that reaches GitHub begins.
 
-A change that would lose work asks "Clear this Kit and switch?" in the page's place. What **Share
-link** or a delete left to say and nobody saw stands over it, once. A Kit whose project or client is gone offers
-only **Clear Kit**.
+A change that would lose work asks "Clear this Kit and switch?" in the page's place. After the yes
+to a card of **Your Kits**, the Kit in work stays until that card was read; a failed read keeps it.
+What **Share link** or a delete left to say and nobody saw stands over it, once. A Kit whose project
+or client is gone offers only **Clear Kit**.
 
 ### An opened Kit
 

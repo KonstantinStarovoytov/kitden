@@ -116,7 +116,8 @@ let screen = "shelf";
 let client = "";
 // The Kit someone sent, on screen (kits-opened.js), or null.
 let opened = null;
-// Counts each time the shelf is left: for another screen, Kitden page, project or client.
+// Counts each time the shelf is left: for another screen, Kitden page, project or client. Also each
+// Cancel of the question on it.
 let shelfTurn = 0;
 let shelfPlace = null;
 function notePlace() {
@@ -268,7 +269,8 @@ function drawMine() {
   if (had) focusOn(at.dataset.focus, "kits:mine:read");
 }
 
-// A press on a Kit of the list. The Kit in work asks first only when something would be lost.
+// A press on a Kit of the list. The Kit in work asks first only when something would be lost, and also
+// after the yes it stays until the other one was read.
 function openMine(row) {
   if (!fresh(state.project) || pageWaits()) return;
   if (running()) myKits.ended({ refused: { state: "busy", message: BUSY } });
@@ -278,7 +280,7 @@ function openMine(row) {
       render();
       focusOn(`kits:mine:${row.id}`);
       readMine(row).catch(reportError);
-    });
+    }, { keep: true });
   }
 }
 
@@ -326,14 +328,18 @@ export function leaveKits() {
 }
 
 // Do `next`, which needs the Kit gone: at once when nothing would be lost, else after the question.
-function clearFirst(next) {
+// `keep`: the yes leaves the Kit in work, and `next` drops it once it may go (readMine).
+function clearFirst(next, { keep = false } = {}) {
   if (pageWaits()) return;
-  if (!asks()) {
-    dropKit();
+  const go = () => {
+    if (!keep) dropKit();
     next();
+  };
+  if (!asks()) {
+    go();
     return;
   }
-  waiting = next;
+  waiting = go;
   render();
   focusOn("kit:switch");
 }
@@ -443,11 +449,12 @@ function question(trouble) {
     if (warnsFirst(told)) return;
     waiting = null;
     if (trouble) return clearKit(told);
-    dropKit();
+    if (told) draft.saver.seen(); // the Kit may stay
     return next();
   };
   const no = async () => {
     waiting = null;
+    shelfTurn += 1; // the Kit stays: a card still being read opens nothing in its place
     if (told) draft.saver.seen();
     const back = () => focusOn("kits:resume", "kits:back");
     if (trouble) {
