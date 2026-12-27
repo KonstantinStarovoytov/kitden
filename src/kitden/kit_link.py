@@ -136,12 +136,17 @@ PER_PAGE = 100  # the most GitHub gives
 # Checked by hand 2026-12-26 (gh 2.103.3): gh's own jq reads this filter; a page past the end gives
 # 0 and code 0; with `-i` the status line ends in LF, each header and the empty line in CR LF.
 # not checked: what GitHub answers to a token without the gist scope.
+# Anything but an array of gists, each with its files, ends in jq's error: `gh` should then end
+# non-zero, which `failure` calls "GitHub did not answer.". This guard came after that check: tried
+# 2026-12-27 with jq 1.7.1 only. not checked: the guard, and how it ends, in gh's own jq.
 LIST = (
+    'if type == "array" and all(.[]; type == "object" and (.files | type) == "object") then '
     f'length, (.[] | select(.files | has("{GIST_FILE}")) | {{id, owner: .owner.id, '
     'login: .owner.login, public, description: (.description // "")[:73], '
-    "updated: .updated_at, files: (.files | length)} | tojson)"
+    "updated: .updated_at, files: (.files | length)} | tojson) "
+    'else error("not a list of gists") end'
 )
-STATUS_OK = re.compile(r"HTTP/[0-9.]+ 200(?: .*)?")
+STATUS_OK = re.compile(r"HTTP/[0-9]+(?:\.[0-9]+)? 200(?: .*)?")
 HEADER = re.compile(r"([^\s:]+):(.*)")
 PAGE_COUNT = re.compile(r"[0-9]{1,3}")
 

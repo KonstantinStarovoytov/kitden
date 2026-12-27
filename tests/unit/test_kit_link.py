@@ -1691,9 +1691,11 @@ def test_opening_checks_the_gist_and_reads_that_revision(github, home):
 # --- The list of the Kits you shared --------------------------------------------------------------
 
 LIST_FILTER = (
+    'if type == "array" and all(.[]; type == "object" and (.files | type) == "object") then '
     'length, (.[] | select(.files | has("kitden-kit.json")) | {id, owner: .owner.id, '
     'login: .owner.login, public, description: (.description // "")[:73], '
-    "updated: .updated_at, files: (.files | length)} | tojson)"
+    "updated: .updated_at, files: (.files | length)} | tojson) "
+    'else error("not a list of gists") end'
 )
 ROW = {
     "id": ID,
@@ -1775,6 +1777,14 @@ def test_a_full_page_has_more_and_one_past_the_end_is_empty(tmp_path, home):
 
 
 @pytest.mark.parametrize(
+    "status", ["HTTP/2.0 200 OK", "HTTP/1.1 200 OK", "HTTP/2 200", "HTTP/2 200 "]
+)
+def test_the_status_line_of_a_good_list(tmp_path, home, status):
+    find = listing(tmp_path / "status", page_of(ROW, head=f"{status}\n\r\n"))
+    assert kit_link.my_kits(1, None, home, find).kits == (KIT_ROW,)
+
+
+@pytest.mark.parametrize(
     ("head", "taken"),
     [
         ("X-Oauth-Scopes: gist, repo\r\n", True),
@@ -1812,6 +1822,13 @@ def test_a_list_that_failed_is_never_an_empty_one(tmp_path, home, caplog):
         ("printf 'HTTP/2.0 200 OK\\n\\r\\n101\\n'", none),
         ("printf 'HTTP/2.0 304 Not Modified\\n\\r\\n0\\n'", none),
         (f"printf 'HTTP/2.0 200 OK\\n{OUT_MARK}\\r\\n\\r\\n0\\n'", none),  # no colon
+        # A body of {} or [{}]: the filter ends with an error, after the headers.
+        ("printf 'HTTP/2.0 200 OK\\n\\r\\n'; echo 'not a list of gists' >&2; exit 1", none),
+        ("printf 'HTTP/. 200 OK\\n\\r\\n0\\n'", none),
+        ("printf 'HTTP/2. 200 OK\\n\\r\\n0\\n'", none),
+        ("printf 'HTTP/.2 200 OK\\n\\r\\n0\\n'", none),
+        ("printf 'HTTP/1.1.1 200 OK\\n\\r\\n0\\n'", none),
+        ("printf 'HTTP/2.0 2000\\n\\r\\n0\\n'", none),
     ]
     for n, (api, wanted) in enumerate(ends):
         script = fake_gh(tmp_path / f"end-{n}", "exit 9", api)

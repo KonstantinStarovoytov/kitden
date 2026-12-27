@@ -13,6 +13,8 @@ error; a delete with `--silent` prints nothing.
 Checked by hand 2026-12-26 (gh 2.103.3), for the list: with `-i` the status line ends in LF, each
 header and the empty line in CR LF, then come the number of gists and the rows, each ending in LF;
 there is one `X-Oauth-Scopes` header; a page past the end gives 0 and ends with code 0.
+The filter's guard (only an array of gists passes) came later and is not played here: this GitHub
+always gives such an array. not checked: the guard in `gh`'s own jq.
 Not as here: GitHub still served a deleted gist's text at its pinned address 200 seconds later, so
 no test may take from this fake that a deleted Kit cannot be read.
 not checked: a change or delete by another account, or of a gist that is gone, is a 404; the same
