@@ -137,8 +137,9 @@ PER_PAGE = 100  # the most GitHub gives
 # 0 and code 0; with `-i` the status line ends in LF, each header and the empty line in CR LF.
 # not checked: what GitHub answers to a token without the gist scope.
 # Anything but an array of gists, each with its files, ends in jq's error: `gh` should then end
-# non-zero, which `failure` calls "GitHub did not answer.". This guard came after that check: tried
-# 2026-12-27 with jq 1.7.1 only. not checked: the guard, and how it ends, in gh's own jq.
+# non-zero, which `failure` calls "GitHub did not answer.". This guard came after that check.
+# Checked by hand 2026-12-27 (gh 2.103.3): gh's own jq reads the filter with the guard, and a page
+# of gists passes it. not checked: how gh ends when the guard fires (in jq 1.7.1: an error, code 5).
 LIST = (
     'if type == "array" and all(.[]; type == "object" and (.files | type) == "object") then '
     f'length, (.[] | select(.files | has("{GIST_FILE}")) | {{id, owner: .owner.id, '
