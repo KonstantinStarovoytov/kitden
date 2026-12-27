@@ -1397,6 +1397,16 @@ test('a held key asks once, and nothing here takes a press while a read is out',
   assert.deepEqual([it.off(SHOW), it.off(card(IDA)), it.find(SHOW).classList.contains('busy')], [false, false, false]);
 });
 
+test('a double click on Show, Refresh or Load more reads once, also when the answer came between', async (t) => {
+  const it = await mineKit(t, [ROWA], { more: true });
+  for (const key of [SHOW, 'kits:mine:more']) {
+    const before = it.posts(MINE).length;
+    await it.go(key, 1);
+    await it.go(key, 2);
+    assert.deepEqual([it.posts(MINE).length, it.off(key)], [before + 1, false], key);
+  }
+});
+
 test('the list takes its place once the mouse is up', async (t) => {
   const it = await mineKit(t, [ROWA]);
   await it.go(SHOW);

@@ -183,7 +183,10 @@ export function listNodes(list, { hidden, card, open }) {
     return node;
   };
   const control = (label, key, className, what, read) => {
-    const node = button(label, () => { if (takes()) read().catch(reportError); }, className);
+    const node = button(label, ({ detail }) => {
+      if (detail > 1 || !takes()) return; // the second click of a double click
+      read().catch(reportError);
+    }, className);
     node.dataset.focus = key;
     node.classList.toggle("busy", busy === what);
     return turn(node, what);
