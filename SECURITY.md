@@ -154,7 +154,8 @@ makes two reads: `gh` says which account is signed in, then gives one page of it
 gets the account's number and, of each gist with a Kit file, its address, name or description, and
 date, and whether it looks like one Kitden can open. Of the answer's headers Kitden uses only the
 names of the sign-in's scopes, to tell "no Kits" from "may not see gists"; none is kept or shown. The
-list only reads, and a card you open is checked again by its id.
+list only reads. A Kit that a card opens in Kitden is checked again by its id; an **On GitHub** card
+only opens the gist in the browser.
 
 ## Open a Kit link
 

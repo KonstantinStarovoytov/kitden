@@ -218,12 +218,13 @@ nothing from it.
 - **Delete…** on a Kit you shared only asks. When you press **Delete** in its question, Kitden makes
   the same reads, then runs your `gh`, as you, to remove the gist.
 - The list of the Kits you shared asks GitHub nothing before you press **Show**. **Show**,
-  **Refresh**, **Load more** and a card run your `gh`, as you. For the list Kitden reads the number
-  and login of the account that is signed in; how many gists came; of each gist with a Kit file its
-  address, owner, description, date, whether it is public and its number of files; and the names of
-  the sign-in's scopes. A card asks `gh` for that gist's facts, then `gist.githubusercontent.com`
-  for its file, with no sign-in. The page holds the list in memory while it is open; none of it is
-  written to disk or logged. Never in the demo.
+  **Refresh**, **Load more** and the card of a Kit that Kitden may change run your `gh`, as you. For
+  the list Kitden reads the number and login of the account that is signed in; how many gists came; of
+  each gist with a Kit file its address, owner, description, date, whether it is public and its number
+  of files; and the names of the sign-in's scopes. Such a card asks `gh` for that gist's facts, then
+  `gist.githubusercontent.com` for its file, with no sign-in. An **On GitHub** card only opens the gist
+  in your browser. The page holds the list in memory while it is open; none of it is written to disk
+  or logged. Never in the demo.
 - When you open a Kit link, Kitden asks `gist.githubusercontent.com` for that gist's
   `kitden-kit.json`, with no sign-in. The request carries the gist's user name, id and revision
   only. If you open it with `kitden open <link>`, your shell history keeps that command, and
