@@ -52,7 +52,8 @@ GitHub repository you add, from the same page. Hooks are shown, not changed.
 
 On the Kits page, pick a project's skills and plugins, starting from a kind of work, and save
 them as a Kit. It is a small file, or a link: your own `gh` saves it to your GitHub account,
-and anyone with the link can read it. A Kit names public skills and plugins by their
+and anyone with the link can read it. You can update or delete it later, also from another
+computer. A Kit names public skills and plugins by their
 repository; an item with no public source is left out, with the reason. **Include files** also
 puts skills you wrote in the file as text, unless one has a script or may hold a secret.
 Whoever opens a Kit sees it beside their own agent, row by row: what they have, what differs,
