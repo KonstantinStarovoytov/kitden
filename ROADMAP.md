@@ -1,6 +1,6 @@
 # Kitden roadmap
 
-Last updated: 2026-12-26
+Last updated: 2026-12-27
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
@@ -14,6 +14,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 - **Send your newer copy of a shared skill:** the items kept as shared stand in one group,
   **Shared copy**, and **Use local** takes the copy on this computer for the next **Update**
   (#419).
+- **Your Kits:** **Show** on the Kits page lists the Kits you shared, on any computer where `gh` is
+  signed in to the same account. A card opens one to update or delete it (#420).
 
 ### 2.1.1
 
@@ -1155,7 +1157,6 @@ ships yet.
 
 ## Next
 
-- A list of the Kits you shared, read from GitHub, to open one for editing on another day.
 - Find and fix the jump when a Gateway stack first opens ([#15](https://github.com/KonstantinStarovoytov/kitden/issues/15)).
 - Two different servers with the same name: a catalog server is refused when a client already
   has another server of that name; hold both under distinct names.

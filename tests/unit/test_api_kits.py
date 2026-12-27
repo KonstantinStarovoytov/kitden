@@ -511,8 +511,8 @@ def test_compare_takes_text_only(recipient):
 
 ROUTES = ("/api/kits/export", "/api/kits/compare", "/api/kits/resolve")  # with a project
 OPEN, UPDATE = "/api/kits/mine/open", "/api/kits/mine/update"
-DELETE = "/api/kits/mine/delete"
-GUARDED = (*ROUTES, OPEN, UPDATE, DELETE)
+DELETE, MINE = "/api/kits/mine/delete", "/api/kits/mine"
+GUARDED = (*ROUTES, OPEN, UPDATE, DELETE, MINE)
 
 
 def place_body(path: str, text: str) -> dict:
@@ -644,6 +644,7 @@ def raw_post(app, path: str, chunks, headers: dict[str, str]) -> tuple[int, int]
         (OPEN, LINK_BODY),
         (UPDATE, KIT_BODY),
         (DELETE, KIT_BODY),
+        (MINE, LINK_BODY),
     ],
 )
 def test_a_large_body_is_refused_before_it_is_read(recipient, path, limit):
@@ -2384,6 +2385,7 @@ def test_the_demo_runs_no_gh(tmp_path):
             page.post(OPEN, json={"id": HELD["id"]}, headers=POST),
             page.post(UPDATE, json={**HELD, "text": MIXED, "name": "Code review"}, headers=POST),
             page.post(DELETE, json=HELD, headers=POST),
+            page.post(MINE, json={"page": 1}, headers=POST),
         ):
             assert (made.status_code, made.json()) == (409, {"detail": KIT_OFFLINE})
     assert not any((script.parent / f).exists() for f in ("who-args", "args", "api-args"))
@@ -2562,6 +2564,67 @@ def test_delete_answers_as_said(mine, monkeypatch):
     assert held["id"] in github.gists
     assert ask() == (200, {"deleted": True})
     assert github.gists == {}
+
+
+def test_the_list_takes_a_page_and_later_the_account(mine):
+    bad = (400, {"detail": "The request is not valid."})
+    for body in ({}, {"account": 1001}, {"page": 2},
+                 *({"page": value} for value in (None, True, 0, -1, 1.0, "1", [1])),
+                 *({"page": page, "account": value}
+                   for page in (1, 2) for value in (None, True, 0, "1001"))):  # fmt: skip
+        made = mine.post(MINE, json=body, headers=POST)
+        assert (made.status_code, made.json()) == bad, body
+    assert mine.github.runs == []
+
+
+def test_the_list_answers_as_said(mine, monkeypatch, caplog):
+    github, held = mine.github, mine.held
+    answers = ""
+
+    def ask(**body) -> tuple[int, dict]:
+        nonlocal answers
+        made = mine.post(MINE, json=body or {"page": 1}, headers=POST)
+        answers += made.text
+        return made.status_code, made.json()
+
+    kit = {
+        "id": held["id"],
+        "link": f"https://gist.github.com/someone/{held['id']}",
+        "name": "Code review",
+        "updated": github.gists[held["id"]]["updated"],
+        "ours": True,
+    }
+    whole = {"account": 1001, "kits": [kit], "more": False, "unread": 0}
+    none = {"detail": "GitHub did not answer.", "state": "no_answer"}
+    assert ask() == (200, whole)
+    assert github.names == ["who", "list"] and github.raw_reads == []
+    assert ask(page=1, account=1001) == (200, whole)
+    assert ask(page=2, account=1001) == (200, {**whole, "kits": []})
+    # A sign-in that may not see gists is not "no Kits".
+    github.scopes("read:org, repo")
+    assert ask() == (409, {
+        "detail": kit_link.GH_NO_GIST, "state": "sign_in",
+        "help": "gh auth refresh -h github.com -s gist"})  # fmt: skip
+    github.scopes(None)
+    assert ask() == (200, whole)
+    # A read that failed, and an error nobody thought of: never an empty list, and no words of it.
+    github.fail("list", err="zq-gh-noise (HTTP 502)")
+    assert ask() == (502, none)
+    with monkeypatch.context() as patch:
+        patch.setattr(kit_link, "who", lambda *_: 1 / 0)
+        assert ask() == (502, none)
+    with kit_link.alone():
+        assert ask() == (409, {"detail": "Kitden is busy.", "state": "busy"})
+    # Another account: the list of the first one stops after `who`.
+    github.switch(2002, "other")
+    github.forget_runs()
+    for page in (1, 2):
+        assert ask(page=page, account=1001) == (
+            409, {"detail": kit_link.ACCOUNT_OTHER, "state": "account", "now": 2002},
+        )  # fmt: skip
+    assert github.names == ["who", "who"]
+    assert ask() == (200, {"account": 2002, "kits": [], "more": False, "unread": 0})
+    assert not [m for m in ("zq-gh-noise", "zq-gh-header") if m in answers + caplog.text]
 
 
 def test_without_gh_each_press_says_so(tmp_path, monkeypatch):

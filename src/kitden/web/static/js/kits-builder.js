@@ -166,6 +166,7 @@ function headNodes(kit) {
   const back = button("Kits", () => kit.leave(), "btn ghost small kits-back");
   back.prepend(icon("arrow-left", 14));
   back.dataset.focus = "kits:back";
+  pressesOnce(back); // it has the focus when a card opens
   const name = el("input");
   name.type = "text";
   name.autocomplete = "off";
@@ -386,7 +387,7 @@ function mirrorRow({ key, id, kind, name, why, gone, held, local }, on, { kit, p
 // What the last press that reaches GitHub said (kit-saved.js viewOf) and the buttons for it, then one
 // Details: the sign-in command, and a shared Kit's address. Made once for a Kit, so Details stay as
 // the person left them.
-const GH_HELP = "https://cli.github.com";
+export const GH_HELP = "https://cli.github.com";
 function saidNodes(kit) {
   const { saver } = kit;
   const words = el("p", "muted kit-say");

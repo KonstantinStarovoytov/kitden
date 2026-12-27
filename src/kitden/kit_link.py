@@ -18,6 +18,8 @@ A shared Kit's gist: `gh` tells who is signed in (`who`) and what a gist is (`fa
 is checked by shape, and a failure is a `Refused`: a state and fixed words, never `gh`'s own.
 Update changes that gist and Delete removes it, only when nothing else changed it since the page
 read it (`update_kit`, `delete_kit`).
+The Kits you shared: one page of the account's gists, on a press, only read (`my_kits`). Of the
+answer's headers only the names of the token's scopes are looked at, and they are never shown.
 One worker of this Kitden at a time runs `gh` (`alone`).
 """
 
@@ -64,6 +66,7 @@ GH_LIMIT = "GitHub refused this. Try again later."
 GH_NO_ANSWER = "GitHub did not answer."
 NOT_OURS = "Kitden cannot update this gist."
 ACCOUNT_CHANGED = "Another GitHub account is signed in. A new Kit will use it."
+ACCOUNT_OTHER = "Another GitHub account is signed in."  # for the list, which makes nothing
 KIT_CHANGED_THERE = "Changed on GitHub. Not updated."
 NO_CHANGES = "No changes made."
 UPDATE_UNSURE = "Could not tell whether the update was saved."
@@ -127,6 +130,26 @@ FACTS = (
 # Checked by hand 2026-12-25: `updated_at` ends in Z. not checked: never a part of a second.
 UPDATED = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 
+PER_PAGE = 100  # the most GitHub gives
+# What the list asks of a page of gists: how many there are, then one JSON line for each with a Kit
+# file. A description is cut one letter past the longest that Kitden writes.
+# Checked by hand 2026-12-26 (gh 2.103.3): gh's own jq reads this filter; a page past the end gives
+# 0 and code 0; with `-i` the status line ends in LF, each header and the empty line in CR LF.
+# not checked: what GitHub answers to a token without the gist scope.
+# Anything but an array of gists, each with its files, ends in jq's error: `gh` should then end
+# non-zero, which `failure` calls "GitHub did not answer.". This guard came after that check: tried
+# 2026-12-27 with jq 1.7.1 only. not checked: the guard, and how it ends, in gh's own jq.
+LIST = (
+    'if type == "array" and all(.[]; type == "object" and (.files | type) == "object") then '
+    f'length, (.[] | select(.files | has("{GIST_FILE}")) | {{id, owner: .owner.id, '
+    'login: .owner.login, public, description: (.description // "")[:73], '
+    "updated: .updated_at, files: (.files | length)} | tojson) "
+    'else error("not a list of gists") end'
+)
+STATUS_OK = re.compile(r"HTTP/[0-9]+(?:\.[0-9]+)? 200(?: .*)?")
+HEADER = re.compile(r"([^\s:]+):(.*)")
+PAGE_COUNT = re.compile(r"[0-9]{1,3}")
+
 Find = Callable[[str, Path], str | None]
 
 
@@ -165,6 +188,12 @@ def facts_command(gist: str) -> list[str]:
     if not GIST_ID.fullmatch(gist):
         raise ValueError("not a gist's id")
     return ["gh", "api", f"gists/{gist}", "--jq", FACTS]
+
+
+def list_command(page: int) -> list[str]:
+    if not _count(page, 1):
+        raise ValueError("not a page")
+    return ["gh", "api", "-i", f"gists?per_page={PER_PAGE}&page={page}", "--jq", LIST]
 
 
 def update_command(gist: str) -> list[str]:
@@ -293,8 +322,8 @@ _working = threading.Lock()  # a thread's lock, so a request that is dropped can
 
 @contextlib.contextmanager
 def alone() -> Iterator[None]:
-    """One worker at a time shares, opens, updates or deletes; a second is refused at once. Not
-    taken twice: only the function a route calls takes it."""
+    """One worker at a time shares, lists, opens, updates or deletes; a second is refused at once.
+    Not taken twice: only the function a route calls takes it."""
     if not _working.acquire(blocking=False):
         raise Refused("busy", BUSY)
     try:
@@ -354,6 +383,27 @@ class Facts:
 
 
 @dataclass(frozen=True)
+class Listed:
+    """A gist with a Kit file, as the list shows it."""
+
+    id: str
+    link: str  # with no revision
+    name: str  # the Kit's, or the whole description when Kitden did not write it
+    updated: str
+    ours: bool  # looks like one that Kitden may open; opening checks it
+
+
+@dataclass(frozen=True)
+class MyKits:
+    """One page of the account's gists: those with a Kit file."""
+
+    account: int
+    kits: tuple[Listed, ...]
+    more: bool  # the page was full, so there may be another
+    unread: int  # rows with a missing or odd value
+
+
+@dataclass(frozen=True)
 class Saved:
     """A shared Kit, as the page holds it."""
 
@@ -389,8 +439,8 @@ def failure(ran: _Ran, unsure: str | None) -> Refused | None:
     return unknown
 
 
-def _ask(binary: str, command: list[str], home: Path) -> object:
-    """The JSON a read of `gh` answers with; None when the answer is not JSON."""
+def _read_gh(binary: str, command: list[str], home: Path) -> _Ran:
+    """A read of `gh` that ended well; any other is refused."""
     ran = None
     with contextlib.suppress(OSError):
         ran = _run(binary, command, b"", home, ASK_SECONDS)
@@ -398,7 +448,12 @@ def _ask(binary: str, command: list[str], home: Path) -> object:
         raise Refused("no_answer", GH_NO_ANSWER)
     if refused := failure(ran, None):
         raise refused
-    return _answer(ran)
+    return ran
+
+
+def _ask(binary: str, command: list[str], home: Path) -> object:
+    """The JSON a read of `gh` answers with; None when the answer is not JSON."""
+    return _answer(_read_gh(binary, command, home))
 
 
 def _answer(ran: _Ran) -> object:
@@ -676,11 +731,13 @@ def _gh(find: Find, home: Path) -> str:
     return binary
 
 
-def _signed_in(binary: str, expected: int | None, home: Path) -> Account:
+def _signed_in(
+    binary: str, expected: int | None, home: Path, other: str = ACCOUNT_CHANGED
+) -> Account:
     """The account `gh` is signed in to, which must be the expected one when there is one."""
     account = who(binary, home)
     if expected is not None and account.id != expected:
-        raise Refused("account", ACCOUNT_CHANGED, now=account.id)
+        raise Refused("account", other, now=account.id)
     return account
 
 
@@ -878,3 +935,86 @@ def delete_kit(
         raise Refused("no_answer", GH_NO_ANSWER)
     if refused := failure(ran, DELETE_UNSURE):
         raise refused
+
+
+# --- The Kits you shared -------------------------------------------------------------------------
+
+
+def _parted(out: bytes) -> tuple[set[str] | None, list[str]] | None:
+    """What `gh api -i` printed: the token's scopes (None: no such header) and the lines after the
+    headers. None for any other form. Lines end at LF only: a description may hold U+2028."""
+    lines: list[str] = []
+    with contextlib.suppress(UnicodeDecodeError):
+        lines = [line.removesuffix("\r") for line in out.decode("utf-8").split("\n")]
+    if not lines or not STATUS_OK.fullmatch(lines[0]) or "" not in lines:
+        return None
+    end = lines.index("")
+    scopes = None
+    for line in lines[1:end]:
+        header = HEADER.fullmatch(line)
+        if header is None:
+            return None
+        if header.group(1).lower() == "x-oauth-scopes":
+            scopes = (scopes or set()) | {name.strip() for name in header.group(2).split(",")}
+    rest = lines[end + 1 :]
+    return scopes, rest[:-1] if rest[-1:] == [""] else rest  # the last LF ends a line
+
+
+def _listed(line: str, account: int) -> Listed | None:
+    """A row of the list, or None when a value is missing or odd."""
+    got = None
+    with contextlib.suppress(ValueError, RecursionError):
+        got = json.loads(line)
+    keys = {"id", "owner", "login", "public", "description", "updated", "files"}
+    if not isinstance(got, dict) or set(got) != keys:
+        return None
+    description = got["description"]
+    if not (
+        _shaped(got["id"], GIST_ID)
+        and _count(got["owner"], 1)
+        and _shaped(got["login"], LOGIN)
+        and isinstance(got["public"], bool)
+        and isinstance(description, str)
+        and len(description) <= 73
+        and _shaped(got["updated"], UPDATED)
+        and _count(got["files"], 1)
+    ):
+        return None
+    name = name_in(description)
+    return Listed(
+        id=got["id"],
+        link=f"https://gist.github.com/{got['login']}/{got['id']}",
+        name=description if name is None else name,
+        updated=got["updated"],
+        ours=(
+            got["owner"] == account and not got["public"] and got["files"] == 1 and name is not None
+        ),
+    )
+
+
+@alone()
+def my_kits(
+    page: int, account: int | None, home: Path, find: Find = client_cli.find_command
+) -> MyKits:
+    """The gists with a Kit file on one page of the account's gists. A read that failed is
+    refused, never an empty list."""
+    command = list_command(page)
+    binary = _gh(find, home)
+    me = _signed_in(binary, account, home, ACCOUNT_OTHER)
+    try:
+        ran = _read_gh(binary, command, home)
+    except Refused as refused:
+        if refused.state == "unavailable":  # a 404 here is about no gist
+            refused.state, refused.words = "no_answer", GH_NO_ANSWER
+        raise
+    parted = _parted(ran.out)
+    if parted is None:
+        raise Refused("no_answer", GH_NO_ANSWER)
+    scopes, lines = parted
+    if scopes is not None and "gist" not in scopes:
+        raise Refused("sign_in", GH_NO_GIST, help=HELP[GH_NO_GIST])
+    if not lines or not PAGE_COUNT.fullmatch(lines[0]) or int(lines[0]) > PER_PAGE:
+        raise Refused("no_answer", GH_NO_ANSWER)
+    rows = [_listed(line, me.id) for line in lines[1:]]
+    kits = tuple(row for row in rows if row is not None)
+    return MyKits(me.id, kits, int(lines[0]) == PER_PAGE, len(rows) - len(kits))

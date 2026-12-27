@@ -1832,7 +1832,14 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .kits-head { align-items: center; min-height: 34px; margin-bottom: 18px; }
 .kits-back { margin: 0 0 4px -9px; }
 .kit-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
-.kit-shelf + h2 { margin-top: 22px; }
+.kit-shelf + h2, .kit-shelf + .kits-mine, .kits-mine + h2 { margin-top: 22px; }
+/* Your Kits (kit-list.js): the heading with its quiet button, then what the list gives. */
+.kits-mine > * { margin: 0; }
+.kits-mine > * + * { margin-top: 10px; }
+.kits-mine-head { display: flex; align-items: center; gap: 8px; }
+.kits-mine-head > h2 { margin: 0; }
+.kits-mine > .kit-check, .kits-mine > .kit-check .kit-more > * { font-size: 12px; }
+.kits-mine .btn[aria-disabled="true"] { cursor: default; opacity: .5; }
 .kit-shelf > .sk { height: 68px; border-radius: 10px; }
 .kit-shelf-box > p { margin: 0 0 10px; }
 .kit-shelf-box + .kit-shelf { margin-top: 12px; }

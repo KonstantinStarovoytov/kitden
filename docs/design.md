@@ -269,12 +269,20 @@ Keep the existing motion, keyboard focus, and reduced-motion support. Text is In
 Details, `kits-opened.js` a Kit that someone sent.
 
 The shelf is a grid of cards (190 px wide or more, 68 px high): a 36 px tile with the kind's icon,
-its name and its count. **New Kit** is a dashed card. The Kit in work stands first, over **From
-your skills**: a new one with its number of items, a shared one with its date, or "Changes not
-sent". A shared Kit keeps its card with no items too. While the items are read, three empty places of a card's size stand there. Two more
-dashed cards, **Open a Kit…** and **Open a Kit link…**, stand in a grid of their own under them,
-with no heading, and wait for no read; the demo has no link card. Under 520 px the cards stand in
-one column. On the shelf the client pill stands at the right of the title.
+its name and its count. **New Kit** is a dashed card. The Kit in work stands first: a new one with
+its number of items, a shared one with its date, or "Changes not sent". A shared Kit keeps its card
+with no items too. Then come **Your Kits** and **Start a Kit**. While the items are read, three
+empty places of a card's size stand there. Two more dashed cards, **Open a Kit…** and **Open a Kit
+link…**, stand in a grid of their own under them, with no heading, and wait for no read; the demo
+has no link card. Under 520 px the cards stand in one column. On the shelf the client pill stands at
+the right of the title.
+
+**Your Kits** has a quiet **Show** by its heading, **Refresh** once the list was read, and nothing
+under it before that. Then all the shared Kits have cards, newest first, with no fold: the name, cut
+and whole on hover, over the date, or over "On GitHub" for a gist that Kitden may not change. The Kit
+in work is not among them. **Load more** stands under the cards while there may be more. Why a read
+failed stands under the heading, with its button and **Details**, and the cards stay. While a read is
+out the section takes no press and is dim. The demo has no **Your Kits**.
 
 The builder is the Library comparison's mirror (below), at most 720 px wide: the client's items on
 the left under **Plugins**, each kind of work and **Other**, the Kit on the right with a stack that
@@ -326,9 +334,10 @@ something is not sent. The title is held and dim while either runs.
 While a question, or **Clear Kit** alone, stands in the place of the rows, **Copy link** and "…" are
 off, and the title takes no letters under a question. An open catalog closes when a press that reaches GitHub begins.
 
-A change that would lose work asks "Clear this Kit and switch?" in the page's place. What **Share
-link** or a delete left to say and nobody saw stands over it, once. A Kit whose project or client is gone offers
-only **Clear Kit**.
+A change that would lose work asks "Clear this Kit and switch?" in the page's place. After the yes
+to a card of **Your Kits**, the Kit in work stays until that card was read; a failed read keeps it.
+What **Share link** or a delete left to say and nobody saw stands over it, once. A Kit whose project
+or client is gone offers only **Clear Kit**.
 
 ### An opened Kit
 

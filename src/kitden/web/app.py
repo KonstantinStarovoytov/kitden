@@ -155,6 +155,7 @@ from kitden.kit_link import (
     Saved,
     delete_kit,
     fetch_package,
+    my_kits,
     name_in,
     open_kit,
     share_kit,
@@ -407,7 +408,7 @@ KIT_BODY = 2 * PACKAGE_MAX_BYTES + 4096
 KIT_IDS_BODY = 16 * 1024
 # An export: the ids, and the text of an earlier Kit whose rows it keeps.
 KIT_EXPORT_BODY = KIT_BODY + KIT_IDS_BODY
-LINK_BODY = 4096  # a Kit link request, or a shared Kit's id
+LINK_BODY = 4096  # a Kit link request, a list's page, or a shared Kit's id
 ITEM_ID = re.compile(r"[0-9a-f]{16}")  # model._hash
 CATALOG_ID = re.compile(r"[0-9a-f]{24}")  # discovery.row_key
 KIT_ROWS = f"Choose 1 to {KIT_MAX_ITEMS} different rows."
@@ -2837,10 +2838,10 @@ def create_app(
         }
         return JSONResponse(answer)
 
-    # Share link, Update, Load from GitHub and Delete, through the person's own gh. A malformed
-    # request is refused before any gh run, and what may be sent, read or written is checked in
-    # kit_link, also for a document made by hand. One at a time; the worker goes on, and holds its
-    # lock, when the page goes away. Never in the demo.
+    # Share link, Update, Load from GitHub, Delete and the list of the Kits you shared, through the
+    # person's own gh. A malformed request is refused before any gh run, and what may be sent, read
+    # or written is checked in kit_link, also for a document made by hand. One at a time; the worker
+    # goes on, and holds its lock, when the page goes away. Never in the demo.
     async def _with_gh(work: Callable[[], dict], unknown: Refused) -> JSONResponse:
         """What `work` answers, in a thread. `unknown` stands for an error nobody thought of."""
         if stand_ins or home is None:
@@ -2868,6 +2869,23 @@ def create_app(
             return saved_answer(share_kit(text, name, account, home_dir(), find, get_link), text)
 
         return await _with_gh(work, Refused("unsure", GH_UNSURE))
+
+    async def kit_mine(request: Request) -> JSONResponse:
+        given = await _kit_request(request, LINK_BODY, {"page", "account"})
+        if isinstance(given, JSONResponse):
+            return given
+        page, account = given.get("page"), given.get("account")
+        if (
+            type(page) is not int  # a boolean is an int too
+            or page < 1
+            or ((page > 1 or "account" in given) and not _is_account(account))
+        ):
+            return _error("The request is not valid.", 400)
+
+        def work() -> dict:
+            return asdict(my_kits(page, account, home_dir(), find))
+
+        return await _with_gh(work, Refused("no_answer", GH_NO_ANSWER))
 
     async def kit_open(request: Request) -> JSONResponse:
         given = await _kit_request(request, LINK_BODY, {"id", "account"})
@@ -3269,6 +3287,7 @@ def create_app(
             Route("/api/discovery/details", discovery_details, methods=["POST"]),
             Route("/api/kits/export", kit_export, methods=["POST"]),
             Route("/api/kits/link", kit_link, methods=["POST"]),
+            Route("/api/kits/mine", kit_mine, methods=["POST"]),
             Route("/api/kits/mine/open", kit_open, methods=["POST"]),
             Route("/api/kits/mine/update", kit_update, methods=["POST"]),
             Route("/api/kits/mine/delete", kit_delete, methods=["POST"]),

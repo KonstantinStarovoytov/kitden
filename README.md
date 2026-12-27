@@ -81,9 +81,9 @@ Registry from the page; a server says first whether it needs a sign-in or a toke
   100 changes always keep theirs. If a file changed since, Kitden stops instead of overwriting
   it. Undo of a removed plugin installs it again without its saved options.
 - **No account, no telemetry.** Kitden goes online for the catalogs you open, the remote servers
-  you add, the MCP Registry on Rescan, a Kit you share, update, delete, open or check, and a check
-  for a newer Kitden, at most once a day. [Privacy](https://github.com/KonstantinStarovoytov/kitden/blob/main/PRIVACY.md)
-  has the full list.
+  you add, the MCP Registry on Rescan, a Kit you share, update, delete, open or check, the list of
+  Kits you shared when you press **Show**, and a check for a newer Kitden, at most once a day.
+  [Privacy](https://github.com/KonstantinStarovoytov/kitden/blob/main/PRIVACY.md) has the full list.
 - **Secrets Kitden keeps go to the macOS Keychain or your Linux keyring:** tokens you type,
   sign-ins, and the secrets of a server you move into the gateway. Moving a server back out
   writes its secrets into that client's file; the review says so first.
