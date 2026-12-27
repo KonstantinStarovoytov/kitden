@@ -1484,12 +1484,48 @@ def test_export_without_files_is_byte_for_byte_today(sender):
         {"name": 7},
         {"name": "a\nb"},
         {"with_files": False, "name": "ghp_" + "c" * 36},
+        {"as_files": "yes"},
+        {"as_files": None},
+        {"as_files": [7]},
+        {"as_files": ["0" * 16]},  # not one of the items
     ],
 )
 def test_with_files_and_name_are_checked(sender, fields):
     item = ids(sender.home)
     made = export_files(sender, [item["review"], item["private"]], **fields)
     assert (made.status_code, made.json()) == (400, {"detail": "The request is not valid."})
+
+
+def test_as_files_packs_that_skill_alone(sender, no_network_or_install):
+    item = ids(sender.home)
+    picks = [item["review"], item["private"]]
+    # With the switch alone review is a reference.
+    body = export_files(sender, picks, with_files=True).json()
+    assert [s["item"] for s in body["shared"]] == [item["review"]]
+    body = export_files(sender, picks, as_files=[item["review"]]).json()
+    assert [p["item"] for p in body["packed"]] == [item["review"]]
+    assert body["shared"] == []
+    # The other pick is as it was with the switch off.
+    [left] = body["excluded"]
+    assert (left["item"], left["unknown"]) == (item["private"], True)
+    # A plugin named there goes as it did.
+    plugin = [item["plugin"]]
+    chosen = {item["plugin"]: sender.rows["plugin"]}
+    today = export_files(sender, plugin, chosen=chosen)
+    assert [s["item"] for s in today.json()["shared"]] == plugin
+    assert export_files(sender, plugin, chosen=chosen, as_files=plugin).content == today.content
+
+
+def test_as_files_says_why_a_skill_cannot_travel(tmp_path, monkeypatch):
+    files = {"SKILL.md": "---\nname: tool\n---\nHi.\n", "run.sh": "echo hi\n"}
+    with page_with(tmp_path, monkeypatch, {"tool": files}) as page:
+        tool = skill_id(page, "tool")
+        base = package_text(packed("travel", TRAVEL))
+        body = export_files(page, [tool], as_files=[tool], base=base, keep=[1]).json()
+        assert [(e["item"], e["reason"], e["pick"]) for e in body["excluded"]] == [
+            (tool, "Has a file that cannot travel", False)
+        ]
+        assert rows_of(read_kit_document(body["kit"])) == rows_of(read_kit_document(base))
 
 
 def test_export_leaves_out_a_skill_with_a_secret_field(tmp_path, monkeypatch):

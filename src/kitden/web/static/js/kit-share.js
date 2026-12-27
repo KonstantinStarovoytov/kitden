@@ -1,9 +1,10 @@
 // A Kit's file, for the Kits page (kits-page.js, kits-builder.js, kits-details.js).
 // /api/kits/export builds the document for the picked items of one project and one client, and says
-// what is left out and why. With Include files on, the person's own skills go in as text files, and
-// the page shows each file's exact text before the download. The page downloads the server's exact
-// text, in the browser: the file is not sent anywhere, and the server writes no file. The request
-// holds ids, the switch, the Kit's name and, for items kept as they were shared, the text they were
+// what is left out and why. With Include files on, the person's own skills go in as text files; one
+// taken by Use local (`asFiles`) goes so with the switch off too. The page shows each file's exact
+// text before the download. The page downloads the server's exact text, in the browser: the file is
+// not sent anywhere, and the server writes no file. The request holds ids, the switch, which picks
+// always go as files, the Kit's name and, for items kept as they were shared, the text they were
 // shared in. Any change of the items, project, client or switch, or a read of the setup after the ask,
 // drops the document. Nothing about it is stored or put in the address.
 import { notPrepared, postJson } from "./api.js";
@@ -131,17 +132,23 @@ export function shareItems(map, client) {
   return out;
 }
 
-// A kept row's item: its base and its row there. So an id from an earlier base finds nothing.
-const keptItem = (base, row) => `kept:${base}:${row}`;
-let bases = 0; // the bases taken on this page, across Kits
+// Whether two items ({ kind, name }) are the same skill: one name, in any case.
+export const sameSkill = (item, one) => item.kind === "skill" && one.kind === "skill" && item.name.toLowerCase() === one.name.toLowerCase();
+
+// What makes two items the same in a Kit's file (kit_files.py identity): a skill's name, a plugin's
+// repository and name, a server's name in the registry. Case does not count.
+const identity = ({ kind, name, fields }) => (kind === "plugin" ? `${fields.repo}/${name}` : name).toLowerCase();
+
+// The item of a kept `row`: the same in each text that holds it.
+export const keptItem = (row) => `kept:${row.kind}:${identity(row)}`;
 
 // The state an answer of the export route gives: the document with what is shared and left out;
 // none can be shared (422, with the left-out rows); or a failure in the server's words, which may be
 // tried again, except for a place the route cannot use (409). A 404 is `lost`: like a 409, the project
-// or client may be gone. Each kept row has its `item` in the base numbered `base`.
-export function shareState(answer, base = 0) {
+// or client may be gone. Each kept row has its `item`.
+export function shareState(answer) {
   const got = answer && answer.data;
-  const kept = ((got && got.kept) || []).map((row) => ({ ...row, item: keptItem(base, row.row) }));
+  const kept = ((got && got.kept) || []).map((row) => ({ ...row, item: keptItem(row) }));
   const said = got && typeof got.detail === "string" ? got.detail : null;
   if (answer && answer.ok && got && typeof got.kit === "string") {
     return { state: "doc", kit: got.kit, shared: got.shared || [], excluded: got.excluded || [], packed: got.packed || [], kept, package: got.package === true };
@@ -156,9 +163,8 @@ export function shareState(answer, base = 0) {
 // One Kit's items and its document. The items are the picks (inventory ids of the project and the
 // client), with the catalog results chosen for some of them, and the kept rows of its base: the text
 // last read from GitHub or put there. A kept row goes in every file as it was shared; a pick follows
-// the disk. `show(view)` hears each state, `rows(moved)` that the places of the items may have changed.
-// `moved` comes with a new base or a pick that went back: each item that is another one now (Map:
-// before -> now). `post` is postJson.
+// the disk. `show(view)` hears each state, `rows()` that there is a new base or a pick went back: the
+// kept items are other ones then. `post` is postJson.
 //
 // `hold` sets the place, and `addMany`, `remove` and `clear` change the items: each is one update,
 // never a request. A change of the items or a newer ask drops the document, and an answer to an older
@@ -169,21 +175,24 @@ export function shareState(answer, base = 0) {
 // files, off on each new Kit) only while it is on. A switch drops the document, and so does a rename
 // when the file can hold the name.
 //
+// A kept skill and this computer's copy of it are never both in. The person's press on one of them
+// takes the other out (`swap`); an add of many leaves the kept one in.
+//
 // A pick that was shared has a stored row, `{ row, files, data }`: its row in the base, whether it went
 // as files, and that row's content. It goes back to that row, as a kept item, when a current answer
-// leaves it out or has it in the other form, and when Include files goes off. The file is then asked
-// for again, and one without it is never offered. Only the person makes a pick of it again. Why it
-// went back (`why`) stays until the next base, until the item is taken out, or until `cameBack(item)`:
-// this computer has it again after it had not.
+// leaves it out or has it in the other form, and when Include files goes off (one marked `asFiles`
+// stays then). The file is then asked for again, and one without it is never offered. Only the person
+// makes a pick of it again.
 export function shareSession({ show, rows = () => {}, post = postJson }) {
   let project = "";
   let client = "";
-  const picked = new Map(); // id -> { serial, stored: a stored row or null }, in the order added
+  const picked = new Map(); // id -> { serial, stored: a stored row or null, item: the { id, kind, name, asFiles? } added }, in the order added
   const chosen = new Map();
-  let base = null; // { n, text }
-  let kept = new Map(); // item -> { row, kind, name, fields?, files?, blocked?, why?, in }
+  let base = null; // its text
+  let kept = new Map(); // item -> { row, kind, name, fields?, files?, blocked?, in }
   const refused = new Map(); // item -> why a write refused it
   let serials = 0;
+  let version = 0;
   let frozen = false;
   let nameFrozen = false;
   let turn = 0;
@@ -212,14 +221,23 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
     chosen.delete(id);
     refused.delete(id);
   };
-  // The person changed the items. A pick may stand where a kept item had its place, or leave it.
+  const takeOut = (item) => {
+    if (picked.has(item)) return unpick(item);
+    kept.set(item, { ...kept.get(item), in: false });
+    refused.delete(item);
+  };
+  // The picks that are the same skill as `one`.
+  const samePicks = (one) => [...picked].filter(([, { item }]) => sameSkill(item, one)).map(([id]) => id);
+  const sameKept = (one) => keptIn().filter(([, row]) => sameSkill(row, one)).map(([item]) => item);
+  // The person changed the items.
   const changed = () => {
     turn += 1;
+    version += 1;
     say({ state: "pick", picked: picks() });
-    if (kept.size) rows();
   };
   const empty = () => {
     turn += 1;
+    version += 1;
     last = null;
     picked.clear();
     chosen.clear();
@@ -229,29 +247,28 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
   };
   // `text` is on GitHub now.
   const rebase = (text) => {
-    base = { n: ++bases, text };
+    base = text;
     refused.clear();
     turn += 1;
+    version += 1;
     last = null;
   };
-  // The shared picks `back` ([id, why]) are kept items from now on.
+  // The shared picks `back` (ids) are kept items from now on. Another pick of the same skill goes.
   const goBack = (back) => {
-    const moved = new Map();
-    for (const [id, why] of back) {
-      const { row, data } = picked.get(id).stored;
-      unpick(id);
-      moved.set(id, keptItem(base.n, row));
-      kept.set(keptItem(base.n, row), { ...data, ...(why ? { why } : {}), in: true });
+    if (!back.length) return;
+    version += 1;
+    const shared = back.map((id) => picked.get(id).stored.data);
+    back.forEach(unpick);
+    for (const data of shared) {
+      kept.set(keptItem(data), { ...data, in: true });
+      samePicks(data).forEach(unpick);
     }
-    if (back.length) rows(moved);
+    rows();
   };
   // The shared picks that a current answer leaves out, or has in the other form than they went in.
   const lost = (view) => {
     const of = (list, test) => (list || []).filter(({ item }) => picked.get(item)?.stored && test(picked.get(item).stored));
-    return [
-      ...of(view.excluded, () => true).map(({ item, reason }) => [item, reason]),
-      ...[...of(view.packed, (stored) => !stored.files), ...of(view.shared, (stored) => stored.files)].map(({ item }) => [item, null]),
-    ];
+    return [...of(view.excluded, () => true), ...of(view.packed, (stored) => !stored.files), ...of(view.shared, (stored) => stored.files)].map(({ item }) => item);
   };
   async function ask(download) {
     const mine = ++turn;
@@ -260,10 +277,12 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
     say({ state: "loading" });
     const body = { project, client, items: picks(), name: usableName(name) };
     const keep = keptIn().map(([, { row }]) => row);
-    if (keep.length) Object.assign(body, { base: base.text, keep });
+    if (keep.length) Object.assign(body, { base, keep });
     if (chosen.size) body.chosen = Object.fromEntries(chosen);
     if (download) body.download = true;
     if (files) body.with_files = true;
+    const marked = body.items.filter((id) => picked.get(id).item.asFiles);
+    if (marked.length) body.as_files = marked;
     let answer = null;
     try {
       answer = await post(EXPORT, body);
@@ -271,7 +290,7 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
       answer = null;
     }
     if (mine !== turn) return;
-    const view = shareState(answer, base ? base.n : 0);
+    const view = shareState(answer);
     if (view.state === "failed") return say(view);
     const { rescanning, scan_failed: scanFailed } = answer.data;
     let stale = Boolean(late || rescanning || scanFailed);
@@ -300,15 +319,20 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
       empty();
       ({ project, client } = next);
     },
-    // Add the items (`{ id }`) not in yet, in order, all or none: none when the Kit would
-    // pass KIT_ITEMS. A kept item that was taken out goes back in. True when some were added.
-    addMany(list) {
+    // Add the items (`{ id, kind, name }`; a kept one by its id alone) not in yet, in order, all or
+    // none: none when the Kit would pass KIT_ITEMS. A kept item that was taken out goes back in. With
+    // `swap`, a kept item takes out the picks of the same skill, and a pick the kept one, never another
+    // pick; without it, the copy of a kept item that is in is not added. One with `asFiles` always goes
+    // as files. True when some were added.
+    addMany(list, { swap = false } = {}) {
       const known = ({ id }) => !id.startsWith("kept:") || kept.has(id);
-      const fresh = new Set(list.filter((item) => known(item) && !isIn(item.id)).map(({ id }) => id));
-      if (frozen || !fresh.size || items().length + fresh.size > KIT_ITEMS) return false;
-      for (const id of fresh) {
+      const fresh = new Map(list.filter((item) => known(item) && !isIn(item.id) && (swap || !sameKept(item).length)).map((item) => [item.id, item]));
+      const out = new Set(swap ? [...fresh].flatMap(([id, item]) => (kept.has(id) ? samePicks(kept.get(id)) : sameKept(item))) : []);
+      if (frozen || !fresh.size || items().length - out.size + fresh.size > KIT_ITEMS) return false;
+      out.forEach(takeOut);
+      for (const [id, item] of fresh) {
         if (kept.has(id)) kept.set(id, { ...kept.get(id), in: true });
-        else picked.set(id, { serial: ++serials, stored: null });
+        else picked.set(id, { serial: ++serials, stored: null, item });
       }
       changed();
       return true;
@@ -316,12 +340,7 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
     // Take an item out. A kept one can be put back until the next base. True when it was in.
     remove(item) {
       if (frozen || !isIn(item)) return false;
-      if (picked.has(item)) unpick(item);
-      else {
-        const { why, ...row } = kept.get(item);
-        kept.set(item, { ...row, in: false });
-        refused.delete(item);
-      }
+      takeOut(item);
       changed();
       return true;
     },
@@ -331,6 +350,12 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
       for (const id of [...picked.keys()]) unpick(id);
       changed();
       return true;
+    },
+    // Whether a kept item that is in is the same skill as `item`.
+    shares: (item) => sameKept(item).length > 0,
+    // Grows with each change of the items, whoever made it: the same number, the same items.
+    get version() {
+      return version;
     },
     // The picks alone, as they are sent.
     get picked() {
@@ -367,11 +392,11 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
       rebase(text);
       picked.clear();
       chosen.clear();
-      kept = new Map(found.map((row) => [keptItem(base.n, row.row), { ...row, in: true }]));
+      kept = new Map(found.map((row) => [keptItem(row), { ...row, in: true }]));
       files = false;
       name = saved;
       edited = true;
-      rows(new Map());
+      rows();
     },
     // What a press sends: the document shown, its name (as `named`), and each item in it with its row
     // there. `serial` tells a pick from the same one added again; null for a kept item. Null with no
@@ -389,27 +414,23 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
     settle({ text, at }, found) {
       const byRow = new Map(found.map((row) => [row.row, row]));
       if ([...at.values()].some(({ row }) => !byRow.has(row))) return false;
-      const still = new Map();
+      const still = [];
       const stored = new Map();
       for (const [item, { row, serial }] of at) {
         const data = byRow.get(row);
-        if (serial === null) still.set(item, data);
+        if (serial === null) still.push(data);
         else if (picked.get(item)?.serial === serial) stored.set(item, { row, files: Boolean(data.files), data });
       }
       rebase(text);
-      kept = new Map([...still.values()].map((data) => [keptItem(base.n, data.row), { ...data, in: true }]));
+      kept = new Map(still.map((data) => [keptItem(data), { ...data, in: true }]));
       for (const [id, one] of picked) one.stored = stored.get(id) || null;
-      rows(new Map([...still].map(([item, { row }]) => [item, keptItem(base.n, row)])));
+      rows();
       return true;
     },
     ask: () => !frozen && ask(false),
     // The yes after the page said Kitden will contact GitHub.
     fetch: () => !frozen && ask(true),
     take,
-    cameBack(item) {
-      const { why, ...row } = kept.get(item);
-      kept.set(item, row);
-    },
     read() {
       if (!last) return;
       if (last.state === "loading") late = true;
@@ -423,13 +444,13 @@ export function shareSession({ show, rows = () => {}, post = postJson }) {
       return files;
     },
     // Include files on or off: the document goes; the page asks again. Off, the picks shared as files
-    // go back first.
+    // go back first, but not those marked `asFiles`.
     setFiles(on) {
       if (frozen) return false;
       files = Boolean(on);
       turn += 1;
       last = null;
-      if (!files) goBack([...picked].filter(([, { stored }]) => stored && stored.files).map(([id]) => [id, null]));
+      if (!files) goBack([...picked].filter(([, { stored, item }]) => stored?.files && !item.asFiles).map(([id]) => id));
       return true;
     },
     // A new Kit starts with the switch off, and asks nothing.

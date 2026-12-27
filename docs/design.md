@@ -280,12 +280,15 @@ The builder is the Library comparison's mirror (below), at most 720 px wide: the
 the left under **Plugins**, each kind of work and **Other**, the Kit on the right with a stack that
 counts it. The title is the Kit's name, edited in place, with a small **Copy link** and a "…" menu
 (**Open on GitHub**, **Load from GitHub**, **Delete…**) by it once the Kit is shared. Under 640 px they may stand
-under the title, and the menu opens at the page's left edge. An item of a shared Kit that is kept as
-it was shared stands on its row, or under a last heading, **Kept from this Kit**, with no left cell;
-its words wrap where the rows are narrow. A line under each row that can go in is always there, so
-nothing moves when the server's words come; the words are a button that opens Details, in the accent
-for **Files included** and amber for **Left out**. A pick or an answer changes the nodes that are
-there and keeps the focus.
+under the title, and the menu opens at the page's left edge. Items of a shared Kit that are kept as
+they were shared stand first, under **Shared copy**, with no left cell and in the order of the file;
+one that was taken out keeps its place and a plus. Group buttons and **Select all** pass them by, and
+this computer's row of the same skill too while the shared one is in. A shared item's words wrap
+where the rows are narrow. One that says "Local copy differs" has a quiet **Use local** where other
+rows have **Choose a public copy…**, when one copy here can go in. A line under
+each row that can go in is always there, so nothing moves when the server's words come; the words
+are a button that opens Details, in the accent for **Files included** and amber for **Left out**. A
+pick or an answer changes the nodes that are there and keeps the focus.
 
 The mark between the cells: an arrow for an item not picked, a check for a picked one, the amber
 warning for one left out, whatever the reason. While a pick that was left out is asked again, and

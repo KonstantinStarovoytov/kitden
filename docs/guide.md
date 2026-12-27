@@ -390,7 +390,8 @@ from the page yet. Open **Kits**, then choose a project and a client.
   and so does a card with more than 50 skills, the most items a Kit holds.
 - On the left are the client's plugins and skills, on the right the Kit. A row's plus puts the
   item in; a second press takes it out. The button beside a group's name does the same for the
-  group, and **Select all** for every group. A row that cannot go in says why.
+  group, and **Select all** for every group; both pass by your copy of a skill whose shared copy is
+  in. A row that cannot go in says why.
 - Choosing an item does not yet put it in the file. After each change the picked rows say what the
   file holds: **Public source**, **Files included**, or **Left out** with the reason and an amber
   mark between the cells. The line at the bottom counts it: "5 of 6 included · 2 as files". Press
@@ -433,8 +434,9 @@ from the page yet. Open **Kits**, then choose a project and a client.
 - **Changed on GitHub. Not updated.** means that the gist is not as you left it. **Load
   from GitHub** puts that Kit in place of yours. **Share as new** makes a new gist of yours and
   leaves the old one.
-- **Kept as shared** marks an item that goes in the file as it was shared, not as it is on this
-  computer. To send yours, take the item out, add it again and press **Update**.
+- **Shared copy** holds the items that go in the file as they were shared, not as they are on this
+  computer. When yours differs and is the only copy of the skill here, **Use local** takes yours,
+  with its files; **Update** sends it. Before **Update**, the plus on the shared item brings it back.
 - When `gh` is not signed in or cannot make gists, **Copy sign-in command** copies the command to
   run in your terminal. It gives the GitHub CLI wider access to your account than gists, and the
   CLI stores that sign-in. Without `gh` the page links to its site.

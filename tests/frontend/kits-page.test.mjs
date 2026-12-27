@@ -26,7 +26,11 @@ function node(tag) {
     },
     style: { setProperty() {}, removeProperty() {} },
     listeners: {},
-    addEventListener(type, listener) { made.listeners[type] = listener; },
+    // Each listener of a type is called, in order.
+    addEventListener(type, listener) {
+      const before = made.listeners[type];
+      made.listeners[type] = before ? (event) => { before(event); return listener(event); } : listener;
+    },
     contains: () => false,
     focus() {},
     matches: () => true,
@@ -246,8 +250,9 @@ async function keptKit(t, rows, names = ['lint', 'tidy']) {
   it.settle = () => new Promise((resolve) => { setTimeout(resolve, 0); });
   it.find = (key) => all(it.main).find((part) => part.dataset.focus === key);
   it.shown = (key) => Boolean(it.find(key)) && !it.find(key).hidden;
-  it.press = async (key) => {
-    it.find(key).listeners.click({ detail: 0 });
+  // A click as a key or a screen reader gives it, or with `detail` 1 the mouse.
+  it.press = async (key, detail = 0) => {
+    it.find(key).listeners.click({ detail });
     await it.settle();
   };
   // The rows with a plus: key, whether it is in, its words.
@@ -281,65 +286,23 @@ async function keptKit(t, rows, names = ['lint', 'tidy']) {
   return it;
 }
 const packed = (row, name) => ({ row, kind: 'skill', name, files: [{ path: 'SKILL.md', size: 3, text: 'abc' }] });
-const KEPT = 'Kept as shared';
+const KEPT = 'Files included · 1 file';
 
-test("a pressed row takes out the kept item; the next press adds this computer's copy", async (t) => {
+test("a press on this computer's row swaps the shared item out, and one on its own row brings it back alone", async (t) => {
   const it = await keptKit(t, [packed(1, 'lint')]);
   const { session } = it.kit;
-  const [item] = session.items;
-  assert.deepEqual(it.rows(), [['other:lint', true, KEPT], ['other:tidy', false, '']]);
-  await it.press('kits:row:other:lint');
-  assert.deepEqual([session.items, it.rows()], [[], [['other:lint', false, ''], ['other:tidy', false, '']]]);
-  await it.press('kits:row:other:lint');
-  assert.deepEqual(session.items, ['s-lint']);
-  // The shared one can be put back, and is told from this computer's.
-  assert.deepEqual(it.rows(), [['other:lint', true, ''], ['other:tidy', false, ''], ['kept:skill:lint', false, '']]);
-  assert.ok(it.text().includes('Kept from this Kit'));
+  const rows = (kept, lint) => [['kept:skill:lint', kept, kept ? KEPT : ''], ['other:lint', lint, ''], ['other:tidy', false, '']];
+  assert.deepEqual([session.items, it.rows()], [['kept:skill:lint'], rows(true, false)]);
+  assert.ok(it.text().includes('Shared copy'));
   await it.press('kits:row:kept:skill:lint');
-  assert.deepEqual(session.items, [item, 's-lint']);
-});
-
-// lint kept, and this computer's lint picked too.
-async function keptAndPicked(t) {
-  const it = await keptKit(t, [packed(1, 'lint')]);
-  const [item] = it.kit.session.items;
-  it.kit.session.addMany([{ id: 's-lint' }]);
-  await it.settle();
-  return { it, item, session: it.kit.session };
-}
-const BOTH = [['other:lint', true, ''], ['other:tidy', false, ''], ['kept:skill:lint', true, KEPT]];
-
-test('a kept item whose row holds a left-out pick, also through a hidden copy, stands apart, and each plus takes out its own', async (t) => {
-  const { it, item, session } = await keptAndPicked(t);
-  assert.deepEqual(it.rows(), BOTH);
-  // Another copy of lint loads now and hides the picked one.
-  it.answers['/api/library-map'].groups[0].items[0] = { ...it.answers['/api/library-map'].groups[0].items[0], items: { claude_code: ['s-new'] }, kit: { claude_code: { id: 's-new' } } };
-  await reload();
-  await it.settle();
-  assert.deepEqual(it.rows(), BOTH);
-  await it.press('kits:row:kept:skill:lint');
-  assert.deepEqual(session.items, ['s-lint']);
-  await it.press('kits:row:kept:skill:lint');
+  assert.deepEqual([session.items, it.rows()], [[], rows(false, false)]);
   await it.press('kits:row:other:lint');
-  assert.deepEqual(session.items, [item]);
-});
-
-test('the pick taken out first: the kept item moves to the row, and its next plus takes it out', async (t) => {
-  const { it, item, session } = await keptAndPicked(t);
-  await it.press('kits:row:other:lint');
-  assert.deepEqual([session.items, it.rows()], [[item], [['other:lint', true, KEPT], ['other:tidy', false, '']]]);
-  await it.press('kits:row:other:lint');
-  assert.deepEqual(session.items, []);
-});
-
-test("the kept item taken out first: the pick stays, and the kept one's plus puts it back", async (t) => {
-  const { it, item, session } = await keptAndPicked(t);
+  assert.deepEqual([session.items, it.rows()], [['s-lint'], rows(false, true)]);
+  // One of the two: this computer's copy goes out.
   await it.press('kits:row:kept:skill:lint');
-  assert.deepEqual([session.items, it.rows().at(-1)], [['s-lint'], ['kept:skill:lint', false, '']]);
-  // No left cell says which item it is: its own shows the name.
-  assert.deepEqual(['kept:skill:lint', 'other:lint'].map((row) => it.find(`kits:row:${row}`).classList.contains('kit-kept')), [true, false]);
-  await it.press('kits:row:kept:skill:lint');
-  assert.deepEqual([session.items, it.rows()], [[item, 's-lint'], BOTH]);
+  assert.deepEqual([session.items, it.rows()], [['kept:skill:lint'], rows(true, false)]);
+  await it.press('kits:row:other:lint');
+  assert.deepEqual([session.items, it.rows()], [['s-lint'], rows(false, true)]);
 });
 
 test('Clear local picks while there are kept items', async (t) => {
@@ -357,10 +320,58 @@ test('Clear local picks while there are kept items', async (t) => {
   assert.deepEqual([session.items, it.find('kits:all').textContent], [['s-lint', 's-tidy'], 'Clear selection']);
 });
 
+// Another skill of this computer named lint.
+async function secondLint(it) {
+  for (const path of ['/api/library-list', '/api/library-map']) {
+    const { items } = it.answers[path].groups[0];
+    items.push({ ...items[0], id: 'lint-2', items: { claude_code: ['s-lint-2'] }, kit: { claude_code: { id: 's-lint-2' } } });
+  }
+  await reload();
+  await it.settle();
+}
+
+test('Select all passes by two local skills with the name of a kept item', async (t) => {
+  const it = await keptKit(t, [packed(1, 'lint')]);
+  const { session } = it.kit;
+  const [item] = session.items;
+  await secondLint(it);
+  assert.deepEqual(it.rows().map(([key]) => key), ['kept:skill:lint', 'other:lint', 'other:tidy', 'other:lint-2']);
+  await it.press('kits:all');
+  assert.deepEqual([session.items, it.find('kits:all').textContent], [[item, 's-tidy'], 'Clear local picks']);
+  // A press on one row swaps.
+  await it.press('kits:row:other:lint-2');
+  assert.deepEqual(session.items, ['s-tidy', 's-lint-2']);
+});
+
+test('a press on a second local skill of one name leaves the first in', async (t) => {
+  for (const rows of [[], [packed(1, 'elsewhere')]]) {
+    await t.test(rows.length ? 'beside a shared item of another name' : 'with nothing shared', async (t) => {
+      const it = await keptKit(t, rows);
+      const { session } = it.kit;
+      const shared = session.items;
+      await secondLint(it);
+      await it.press('kits:row:other:lint');
+      await it.press('kits:row:other:lint-2');
+      assert.deepEqual(session.items, [...shared, 's-lint', 's-lint-2']);
+    });
+  }
+});
+
+test('the plus on a shared item takes out each local pick of its name', async (t) => {
+  const it = await keptKit(t, [packed(1, 'lint')]);
+  const { session } = it.kit;
+  await secondLint(it);
+  await it.press('kits:row:other:lint');
+  await it.press('kits:row:other:lint-2');
+  assert.deepEqual(session.items, ['s-lint', 's-lint-2']);
+  await it.press('kits:row:kept:skill:lint');
+  assert.deepEqual(session.items, ['kept:skill:lint']);
+});
+
 test('a group with kept items alone has no button, nor has the foot Select all', async (t) => {
   const it = await keptKit(t, [packed(1, 'lint')], ['lint']);
   assert.deepEqual([it.shown('kits:group:other'), it.shown('kits:all'), it.shown('kits:download')], [false, false, true]);
-  await it.press('kits:row:other:lint');
+  await it.press('kits:row:kept:skill:lint');
   assert.deepEqual([it.shown('kits:group:other'), it.shown('kits:all')], [true, true]);
 });
 
@@ -382,7 +393,7 @@ test('the switch is for new picks only while a kept item with files is in', asyn
   const it = await keptKit(t, [packed(1, 'lint')]);
   const label = () => [it.find('kits:files').attributes['aria-label'], it.text().filter((words) => words.startsWith('Include files'))];
   assert.deepEqual(label(), ['Include files for new picks', ['Include files for new picks']]);
-  await it.press('kits:row:other:lint');
+  await it.press('kits:row:kept:skill:lint');
   assert.deepEqual(label(), ['Include files', ['Include files']]);
 });
 
@@ -402,13 +413,13 @@ test("a kept item's Details show its own files or fields, also with no answer, a
     const all = (part) => [part, ...(part.children || []).flatMap(all)];
     return all(drawer).filter((part) => !part.hidden).map((part) => part.textContent).filter(Boolean);
   };
-  await it.press('kits:more:other:lint');
+  await it.press('kits:more:kept:skill:lint');
   assert.equal(it.kit.shown.id, lint);
   for (const words of [KEPT, 'SKILL.md · 3 B', 'abc']) assert.ok(text().includes(words), words);
-  await it.press('kits:more:other:tidy');
+  await it.press('kits:more:kept:skill:tidy');
   assert.deepEqual([it.kit.shown.id, it.kit.shown.name], [tidy, 'Tidy']);
   // Another item out: they stay.
-  await it.press('kits:row:other:lint');
+  await it.press('kits:row:kept:skill:lint');
   assert.equal(it.kit.shown?.id, tidy);
   for (const words of ['o/skills', 'c1', 'skills/tidy']) assert.ok(text().includes(words), words);
   // The file's name only while there is a file.
@@ -424,26 +435,50 @@ test("a kept item's Details show its own files or fields, also with no answer, a
   }
   assert.ok(!text().includes('Choose a public copy…'));
   // Out of the Kit: they close.
-  await it.press('kits:row:other:tidy');
+  await it.press('kits:row:kept:skill:tidy');
   assert.equal(it.kit.shown, null);
 });
 
 test("a kept item's row says how this computer's copy differs, and why it may not be sent", async (t) => {
   const it = await keptKit(t, [packed(1, 'lint'), { ...packed(2, 'tidy'), blocked: 'May hold a secret' }, packed(3, 'elsewhere')]);
   const { kit } = it;
-  const [lint, , elsewhere] = kit.session.items;
+  const [, , elsewhere] = kit.session.items;
   const words = () => it.rows().map(([, , said]) => said);
-  assert.deepEqual(words(), [KEPT, 'May hold a secret', KEPT]);
-  kit.differs.set(lint, 'Local copy differs');
+  assert.deepEqual(words(), [KEPT, 'May hold a secret', KEPT, '', '']);
+  kit.differs.add('kept:skill:lint');
   // What a write refused.
   kit.session.block(elsewhere, 'Uses files outside its folder');
   updateBuilder(kit);
-  assert.deepEqual(words(), [`${KEPT} · Local copy differs`, 'May hold a secret', 'Uses files outside its folder']);
+  assert.deepEqual(words(), ['Local copy differs', 'May hold a secret', 'Uses files outside its folder', '', '']);
+});
+
+test('Use local puts this computer\'s copy in, and the plus on the shared row is the way back', async (t) => {
+  const it = await keptKit(t, [packed(1, 'lint'), packed(2, 'tidy')]);
+  const { session } = it.kit;
+  const use = 'kits:choose:kept:skill:lint';
+  assert.equal(it.shown(use), false);
+  it.kit.differs.add('kept:skill:lint');
+  updateBuilder(it.kit);
+  assert.deepEqual([it.find(use).textContent, it.find(use).attributes['aria-label'], it.shown('kits:choose:kept:skill:tidy')], ['Use local', 'Use local for lint', false]);
+  await it.press(use);
+  assert.deepEqual([session.items, it.shown(use), it.rows()[0]], [['kept:skill:tidy', 's-lint'], false, ['kept:skill:lint', false, '']]);
+  await it.press('kits:row:kept:skill:lint');
+  assert.deepEqual([session.items, it.shown(use)], [['kept:skill:lint', 'kept:skill:tidy'], true]);
+});
+
+test('new marks replace the old ones when the Kit is read again', async (t) => {
+  const it = await keptKit(t, [packed(1, 'lint')]);
+  it.kit.differs.add('kept:skill:lint');
+  updateBuilder(it.kit);
+  assert.equal(it.rows()[0][2], 'Local copy differs');
+  it.kit.session.adopt({ text: 'NEXT', rows: [packed(1, 'lint')], name: 'Team Kit' });
+  await it.settle();
+  assert.deepEqual([it.kit.differs.size, it.rows()[0]], [0, ['kept:skill:lint', true, KEPT]]);
 });
 
 test('the heading is read with a kept row, and with no other', async (t) => {
   const it = await keptKit(t, [packed(1, 'elsewhere')]);
-  const heading = it.part((part) => part.tag === 'h2' && part.textContent === 'Kept from this Kit');
+  const heading = it.part((part) => part.tag === 'h2' && part.textContent === 'Shared copy');
   const read = (row) => it.find(`kits:row:${row}`).attributes['aria-describedby'].split(' ');
   assert.ok(heading.id);
   assert.equal(read('kept:skill:elsewhere')[0], heading.id);
@@ -507,7 +542,7 @@ test('Load from GitHub asks only when there is unsent work', async (t) => {
   it.kit.load();
   await it.settle();
   await it.settle();
-  assert.deepEqual([reads(), asks(), it.rows()[0]], [1, false, ['other:lint', true, KEPT]]);
+  assert.deepEqual([reads(), asks(), it.rows()[0]], [1, false, ['kept:skill:lint', true, KEPT]]);
   await wait();
   // Another name: the question first, and nothing is read before its yes.
   it.kit.session.setName('Other');
@@ -552,45 +587,370 @@ async function lintShared(t) {
       ? { refused: 422, detail: 'None of these items can be shared.', excluded: [{ item: 's-lint', reason, pick: false, download: false, unknown: false }] }
       : { ...doc, kept: [{ ...row, at: 1 }] };
   };
-  it.words = () => it.rows().find(([key]) => key.endsWith(':lint')).toSpliced(1, 1);
   return it;
 }
-const GONE = 'Not in this project and client';
-
-test('the reason of a skill that was away goes when it is back on its row, also when that is read on the shelf', async (t) => {
-  for (const shelf of [false, true]) {
-    await t.test(shelf ? 'shelf' : 'builder', async (t) => {
+test('a group press and Select all over rows of before leave the shared item in', async (t) => {
+  for (const key of ['kits:group:other', 'kits:all']) {
+    await t.test(key, async (t) => {
       const it = await lintShared(t);
-      it.left(GONE);
-      if (shelf) await it.press('kits:back');
-      await it.read(['tidy']);
-      for (let n = 0; n < 2000 && !it.kit.session.kept.size; n += 1) await it.settle();
-      it.left(GONE);
-      const why = () => [...it.kit.session.kept.values()].map((one) => one.why);
-      assert.deepEqual(why(), [GONE]);
-      if (!shelf) assert.deepEqual(it.words(), ['kept:skill:lint', `${KEPT} · ${GONE}`]);
-      // Another read while it is away.
-      await it.read(['tidy']);
-      assert.deepEqual(why(), [GONE]);
-      await it.read(['lint', 'tidy']);
-      if (shelf) await it.press('kits:resume');
-      assert.deepEqual(it.words(), ['other:lint', KEPT]);
+      const { session } = it.kit;
+      it.left('May hold a secret');
+      heard.pointerdown({ button: 0 }); // no draw until the release
+      await session.ask();
+      it.left('');
+      const [item] = session.items;
+      assert.deepEqual([session.kept.get(item).in, it.find('kits:row:kept:skill:lint')], [true, undefined]);
+      await it.press(key);
+      assert.deepEqual(session.items, [item, 's-tidy']);
+      heard.pointerup({});
+      await it.settle();
+      await session.ask();
+      const [, body] = it.sent.findLast(([path]) => path === '/api/kits/export');
+      assert.deepEqual([body.keep, body.items], [[1], ['s-tidy']]);
     });
   }
 });
 
-test('the reason of a skill that never left its row stays, and Local copy differs goes before it', async (t) => {
-  const it = await lintShared(t);
-  it.left('May hold a secret');
-  await it.read(['lint', 'tidy']);
-  for (let n = 0; n < 2000 && !it.kit.session.kept.size; n += 1) await it.settle();
-  it.left('');
-  await it.read(['lint', 'tidy']);
-  assert.deepEqual(it.words(), ['other:lint', `${KEPT} · May hold a secret`]);
-  it.answers['/api/kits/compare'] = { rows: [{ ordinal: 1, key: 'edits' }] };
-  await it.read(['lint', 'tidy']);
+// The mouse goes down on `key`, and what holds it hears that too: no draw until the release.
+function mouseDown(it, key) {
+  heard.pointerdown({ button: 0 });
+  const node = it.find(key);
+  for (const part of [node, it.part((one) => one.children.includes(node))]) part.listeners.pointerdown?.({ button: 0 });
+}
+
+const lintRow = { row: 1, kind: 'skill', name: 'lint', files: [{ path: 'SKILL.md', size: 3, text: 'abc' }] };
+
+// Load from GitHub reads the Kit `rows`; its answer comes while the mouse is down on `key`.
+async function loadUnder(it, rows, key) {
+  const got = { ...it.answers['/api/kits/link'], rows, text: 'FILE' };
+  let answer = null;
+  it.answers['/api/kits/mine/open'] = new Promise((resolve) => { answer = resolve; });
+  it.answers['/api/kits/export'] = { kit: 'FILE', shared: [], packed: [], excluded: [], kept: rows.map((row) => ({ ...row, at: row.row })), package: true };
+  it.kit.load();
   await it.settle();
-  assert.deepEqual(it.words(), ['other:lint', `${KEPT} · Local copy differs`]);
+  if (it.find('kit:load')) await it.press('kit:load'); // something here is not sent
+  assert.equal(it.kit.saver.busy, 'load');
+  if (key) mouseDown(it, key);
+  answer(got);
+  await it.settle();
+  await it.settle();
+  assert.equal(it.kit.saver.busy, null);
+}
+// The mouse goes up on `key`, where it went down.
+async function release(it, key) {
+  await it.press(key, 1);
+  heard.pointerup({});
+  await it.settle();
+}
+
+test('a press on a row that is in, held while the Kit is loaded, changes nothing', async (t) => {
+  for (const [before, key, next] of [['kept', 'kits:row:kept:skill:lint', []], ['picked', 'kits:row:other:lint', ['s-lint']]]) {
+    await t.test(before, async (t) => {
+      const it = await lintShared(t);
+      const { session } = it.kit;
+      if (before === 'kept') {
+        await loadUnder(it, [lintRow]);
+        await fileThere(it);
+      }
+      assert.deepEqual(session.items, [before === 'kept' ? 'kept:skill:lint' : 's-lint']);
+      await loadUnder(it, [lintRow], key);
+      await release(it, key);
+      assert.deepEqual([session.items, session.kept.get('kept:skill:lint').in], [['kept:skill:lint'], true]);
+      // A press of now counts.
+      await it.press(key);
+      assert.deepEqual(session.items, next);
+    });
+  }
+});
+
+test('a press on a skill that is not in, held while a Kit that shares it is loaded, does not swap it', async (t) => {
+  const it = await lintShared(t);
+  const { session } = it.kit;
+  const key = 'kits:row:other:tidy';
+  await loadUnder(it, [lintRow, packed(2, 'tidy')], key);
+  await release(it, key);
+  assert.deepEqual(session.items, ['kept:skill:lint', 'kept:skill:tidy']);
+  await it.press(key);
+  assert.deepEqual(session.items, ['kept:skill:lint', 's-tidy']);
+});
+
+test('a press on many rows, held while the Kit is loaded, adds and takes out nothing', async (t) => {
+  // Its words as the mouse goes down, and whether tidy is in then.
+  for (const [key, words, tidy] of [['kits:group:other', 'Remove Other from Kit', true], ['kits:group:other', 'Add Other to Kit', false], ['kits:all', 'Clear selection', true], ['kits:all', 'Select all', false]]) {
+    await t.test(words, async (t) => {
+      const it = await lintShared(t);
+      const { session } = it.kit;
+      if (tidy) await it.press('kits:row:other:tidy');
+      assert.equal(it.find(key).attributes['aria-label'] || it.find(key).textContent, words);
+      await loadUnder(it, [lintRow], key);
+      await release(it, key);
+      assert.deepEqual(session.items, ['kept:skill:lint']);
+      await it.press(key);
+      assert.deepEqual(session.items, ['kept:skill:lint', 's-tidy']);
+    });
+  }
+});
+
+test('a press on Include files, held while the Kit is loaded, leaves the switch as the load set it', async (t) => {
+  for (const on of [true, false]) {
+    await t.test(on ? 'on' : 'off', async (t) => {
+      const it = await lintShared(t);
+      const { session } = it.kit;
+      const key = 'kits:files';
+      if (on) await it.press(key);
+      assert.equal(session.files, on);
+      await loadUnder(it, [lintRow], key);
+      await release(it, key);
+      assert.equal(session.files, false);
+      await it.press(key);
+      assert.equal(session.files, true);
+    });
+  }
+});
+
+test('a press on Use local, held while the items change, changes nothing', async (t) => {
+  const use = 'kits:choose:kept:skill:lint';
+  const under = {
+    'the Kit is loaded': (it) => loadUnder(it, [lintRow], use),
+    'another item goes in': async (it) => {
+      mouseDown(it, use);
+      it.kit.session.addMany([{ id: 's-tidy', kind: 'skill', name: 'tidy' }]);
+    },
+  };
+  for (const [what, change] of Object.entries(under)) {
+    await t.test(what, async (t) => {
+      const it = await lintShared(t);
+      const { session } = it.kit;
+      await loadUnder(it, [lintRow]);
+      await fileThere(it);
+      const differs = () => {
+        it.kit.differs.add('kept:skill:lint');
+        updateBuilder(it.kit);
+        assert.equal(it.shown(use), true);
+      };
+      differs();
+      await change(it);
+      differs(); // offered again before the release
+      const { items } = session;
+      await release(it, use);
+      assert.deepEqual([session.items, items[0]], [items, 'kept:skill:lint']);
+      differs();
+      await it.press(use);
+      assert.deepEqual(['s-lint', 'kept:skill:lint'].map((id) => session.items.includes(id)), [true, false]);
+    });
+  }
+});
+
+// The key goes down on `key`, or repeats there: what holds it hears that too. True when nothing
+// stopped it.
+function keyDown(it, key, name, repeat = false) {
+  const node = it.find(key);
+  let stopped = false;
+  const event = { key: name, repeat, preventDefault() { stopped = true; } };
+  for (const part of [node, it.part((one) => one.children.includes(node))]) part.listeners.keydown?.(event);
+  return !stopped;
+}
+// As in a browser, Enter that nothing stopped is a click, also on a control that is only aria-disabled.
+async function enterDown(it, key, repeat = false) {
+  if (keyDown(it, key, 'Enter', repeat)) await it.press(key);
+}
+
+// Each control that changes the Kit, and what the next request holds after one press on it, in a Kit
+// with lint as it was shared. Null: the Kit is empty, no request.
+const PRESSES = {
+  'kits:choose:kept:skill:lint': { items: ['s-lint'], as_files: ['s-lint'] },
+  'kits:row:other:lint': { items: ['s-lint'] },
+  'kits:row:kept:skill:lint': null,
+  'kits:row:other:tidy': { items: ['s-tidy'], keep: [1] },
+  'kits:group:other': { items: ['s-tidy'], keep: [1] },
+  'kits:all': { items: ['s-tidy'], keep: [1] },
+  'kits:files': { items: [], keep: [1], with_files: true },
+};
+const UNTOUCHED = { items: [], keep: [1] };
+async function asked(it) {
+  const before = it.sent.length;
+  it.kit.session.ask();
+  await it.settle();
+  const body = it.sent.slice(before).find(([path]) => path === '/api/kits/export')?.[1];
+  return body ? Object.fromEntries(['items', 'keep', 'as_files', 'with_files'].filter((name) => name in body).map((name) => [name, body[name]])) : null;
+}
+const lintDiffers = (it) => {
+  it.kit.differs.add('kept:skill:lint');
+  updateBuilder(it.kit);
+};
+
+test('a press that began while the Kit was busy changes nothing when the read fails', async (t) => {
+  // What else is pressed on the control, the mouse still down: while busy, and after the release.
+  const ways = {
+    'the mouse alone': {},
+    'Enter tapped meanwhile': { meanwhile: enterDown },
+    'Space let go after the mouse': { meanwhile: (it, key) => keyDown(it, key, ' '), then: (it, key) => it.press(key) },
+  };
+  for (const [way, { meanwhile, then }] of Object.entries(ways)) {
+    for (const [key, after] of Object.entries(PRESSES)) {
+      await t.test(`${way}: ${key}`, async (t) => {
+        const it = await lintShared(t);
+        const { session, saver } = it.kit;
+        await loadUnder(it, [lintRow]);
+        await fileThere(it);
+        lintDiffers(it);
+        let answer = null;
+        it.answers['/api/kits/mine/open'] = new Promise((resolve) => { answer = resolve; });
+        it.kit.load();
+        await it.settle();
+        assert.deepEqual([saver.busy, it.find(key).attributes['aria-disabled']], ['load', 'true']);
+        const { version } = session;
+        mouseDown(it, key);
+        await meanwhile?.(it, key);
+        answer({ refused: 502, state: 'no_answer', detail: 'GitHub did not answer.' });
+        await it.settle();
+        await it.settle();
+        // The pause is over, with the items of before: only the start of the press can stop it.
+        assert.deepEqual([saver.busy, session.version, it.find(key).attributes['aria-disabled'], it.shown(key)], [null, version, undefined, true]);
+        await release(it, key);
+        await then?.(it, key);
+        assert.deepEqual([session.items, session.files, await asked(it)], [['kept:skill:lint'], false, UNTOUCHED]);
+        // A press of now counts.
+        mouseDown(it, key);
+        await release(it, key);
+        assert.deepEqual(await asked(it), after);
+      });
+    }
+  }
+});
+
+test('one press with the mouse, one with a key and a click with no start each count once', async (t) => {
+  const ways = {
+    mouse: async (it, key) => { mouseDown(it, key); await release(it, key); },
+    Enter: enterDown,
+    Space: async (it, key) => { if (keyDown(it, key, ' ')) await it.press(key); },
+    'a screen reader': (it, key) => it.press(key),
+  };
+  for (const [way, press] of Object.entries(ways)) {
+    for (const [key, after] of Object.entries(PRESSES)) {
+      await t.test(`${way}: ${key}`, async (t) => {
+        const it = await keptKit(t, [packed(1, 'lint')]);
+        lintDiffers(it);
+        await press(it, key);
+        assert.deepEqual(await asked(it), after);
+      });
+    }
+  }
+});
+
+test('of the mouse and a key pressed together on one control, only the first click counts', async (t) => {
+  const ways = {
+    'Enter while the mouse is down': async (it, key) => {
+      mouseDown(it, key);
+      await enterDown(it, key);
+      await release(it, key);
+    },
+    'Space let go after the mouse': async (it, key) => {
+      mouseDown(it, key);
+      keyDown(it, key, ' ');
+      await release(it, key);
+      await it.press(key);
+    },
+  };
+  for (const [way, press] of Object.entries(ways)) {
+    for (const [key, after] of Object.entries(PRESSES)) {
+      await t.test(`${way}: ${key}`, async (t) => {
+        const it = await keptKit(t, [packed(1, 'lint')]);
+        lintDiffers(it);
+        await press(it, key);
+        assert.deepEqual(await asked(it), after);
+        // The next click of a screen reader counts. Use local is gone: the shared row's plus.
+        await it.press(it.shown(key) ? key : 'kits:row:kept:skill:lint');
+        assert.notDeepEqual(await asked(it), after);
+      });
+    }
+  }
+});
+
+test('a mouse press whose start a key used up changes nothing in a Kit loaded since', async (t) => {
+  for (const key of Object.keys(PRESSES)) {
+    await t.test(key, async (t) => {
+      const it = await lintShared(t);
+      const { session, saver } = it.kit;
+      await loadUnder(it, [lintRow]);
+      await fileThere(it);
+      lintDiffers(it);
+      mouseDown(it, key);
+      await enterDown(it, key);
+      await saver.load();
+      await it.settle();
+      assert.deepEqual([saver.busy, session.items, session.files], [null, ['kept:skill:lint'], false]);
+      lintDiffers(it);
+      await release(it, key);
+      assert.deepEqual([session.items, session.files, await asked(it)], [['kept:skill:lint'], false, UNTOUCHED]);
+    });
+  }
+});
+
+test('Use local pressed while a run is out changes nothing, also with the key held until it ends', async (t) => {
+  const it = await lintShared(t);
+  const { session } = it.kit;
+  const use = 'kits:choose:kept:skill:lint';
+  await loadUnder(it, [lintRow]);
+  await fileThere(it);
+  const differs = () => {
+    it.kit.differs.add('kept:skill:lint');
+    updateBuilder(it.kit);
+    assert.equal(it.shown(use), true);
+  };
+  differs();
+  let answer = null;
+  it.answers['/api/kits/mine/open'] = new Promise((resolve) => { answer = resolve; });
+  it.kit.load();
+  await it.settle();
+  assert.deepEqual([it.kit.saver.busy, it.find(use).attributes['aria-disabled']], ['load', 'true']);
+  await enterDown(it, use);
+  await enterDown(it, use, true);
+  assert.deepEqual(session.items, ['kept:skill:lint']);
+  answer({ ...it.answers['/api/kits/link'], rows: [lintRow], text: 'FILE' });
+  await it.settle();
+  await it.settle();
+  assert.equal(it.kit.saver.busy, null);
+  differs();
+  await enterDown(it, use, true);
+  assert.deepEqual(session.items, ['kept:skill:lint']);
+  // The key let go and pressed again counts.
+  await enterDown(it, use);
+  assert.deepEqual(session.items, ['s-lint']);
+});
+
+test('a held Enter turns a row, a group, all rows and Include files once', async (t) => {
+  for (const key of ['kits:row:other:lint', 'kits:group:other', 'kits:all', 'kits:files']) {
+    await t.test(key, async (t) => {
+      const it = await keptKit(t, []);
+      const { session } = it.kit;
+      const on = () => (key === 'kits:files' ? session.files : session.items.length > 0);
+      await enterDown(it, key);
+      assert.equal(on(), true);
+      await enterDown(it, key, true);
+      assert.equal(on(), true);
+      await enterDown(it, key);
+      assert.equal(on(), false);
+    });
+  }
+});
+
+test('a press on another copy of a pick that went back meanwhile changes nothing', async (t) => {
+  const it = await lintShared(t);
+  const { session } = it.kit;
+  await secondLint(it);
+  await it.press('kits:row:other:tidy');
+  await it.press('kits:group:other');
+  assert.deepEqual(session.items, ['s-lint', 's-tidy', 's-lint-2']);
+  it.left('May hold a secret');
+  mouseDown(it, 'kits:row:other:lint-2');
+  await session.ask();
+  const [item] = session.items;
+  assert.deepEqual([session.kept.get(item).in, session.items.slice(1)], [true, ['s-tidy']]);
+  await it.press('kits:row:other:lint-2');
+  heard.pointerup({});
+  await it.settle();
+  assert.deepEqual(session.items, [item, 's-tidy']);
 });
 
 const UNSURE = 'Could not tell whether the link was made. Check your GitHub gists before sharing again.';

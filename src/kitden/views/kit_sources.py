@@ -16,7 +16,7 @@ import json
 import os
 import stat
 import zipfile
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -733,13 +733,16 @@ def share_candidates(
     files: bool = False,
     name: str = "",
     kept: Sequence[Row] = (),
+    as_files: Collection[str] = (),
 ) -> Shareable:
     """The public references the selected items (inventory ids) may be shared as, and why each
     other one is left out. `chosen` maps an item id to a catalog result id the sender picked.
     `fetch` downloads a picked skill's public copy that is not on this computer yet; pass it
     only when the sender agreed. With `files`, an own skill with no public reference is packed
-    as files, for a Kit named `name`. Raises ValueError when the project or client cannot be
-    used, or the name is not valid. Only the selected items of this project and client are read.
+    as files, for a Kit named `name`. A skill in `as_files` is packed as files with or without
+    `files`, and its public reference is not looked for. Raises ValueError when the project or
+    client cannot be used, or the name is not valid. Only the selected items of this project and
+    client are read.
 
     `kept` holds rows of an earlier Kit file. They go in first, as they are, and a local skill
     with the name of one is never read. When they alone do not fit, no item is looked at: there
@@ -785,7 +788,11 @@ def share_candidates(
         elif repeated(item):  # before anything of it is read
             result = Exclusion(key, REPEATED)
         elif item.kind is ItemKind.SKILL:
-            result = _skill(discovery, origins, item, pick, fetch)
+            result = (
+                Exclusion(key, NO_REFERENCE)
+                if key in as_files
+                else _skill(discovery, origins, item, pick, fetch)
+            )
         elif item.kind is ItemKind.PLUGIN:
             result = (
                 _plugin(adapters, discovery, item, pick) if pick else Exclusion(key, NO_REFERENCE)
@@ -797,7 +804,12 @@ def share_candidates(
         made: KitItem | PackageSkill | str
         if isinstance(result, Candidate):
             made = result.ref
-        elif files and item and item.kind is ItemKind.SKILL and result.reason in FILE_READY:
+        elif (
+            (files or key in as_files)
+            and item
+            and item.kind is ItemKind.SKILL
+            and result.reason in FILE_READY
+        ):
             # Whole or not at all, and read only as far as there is room.
             room_files = MAX_FILES - sum(len(skill.files) for skill in skills)
             room_bytes = MAX_BYTES - len((text or "").encode())

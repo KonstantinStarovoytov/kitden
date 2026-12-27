@@ -713,6 +713,15 @@ def words(page, name: str):
     )
 
 
+def shared_row(page, name: str):
+    """The Kit's cell of the skill `name` kept as it was shared, under Shared copy."""
+    return key(page, f"kits:row:kept:skill:{name}")
+
+
+def shared_words(page, name: str):
+    return key(page, f"kits:more:kept:skill:{name}")
+
+
 def copy_button(page, name: str):
     """Choose a public copy… on the row of the item called `name`."""
     return page.locator("#main").get_by_role(
@@ -2027,19 +2036,13 @@ def test_an_item_lost_in_a_rescan_stays_in_the_shared_kit(browser, linker):
         add(page, "lint").focus()
         shutil.rmtree(linker.home / ".claude/skills/lint")
         rescan_in_place(page)
-        kept = key(page, "kits:row:kept:skill:lint")
-        expect(kept).to_have_attribute("aria-pressed", "true")
-        expect(page.get_by_role("heading", name="Kept from this Kit")).to_be_visible()
-        # The focus went with it.
-        expect(kept).to_be_focused()
-        more = key(page, "kits:more:kept:skill:lint")
-        reason = "Kept as shared · Not in this project and client"
-        expect(more).to_have_text(reason)
-        # It is still true after another scan.
-        with page.expect_response(MAP):
-            rescan_in_place(page)
-        page.wait_for_timeout(500)
-        expect(more).to_have_text(reason)
+        expect(shared_row(page, "lint")).to_have_attribute("aria-pressed", "true")
+        expect(page.get_by_role("heading", name="Shared copy")).to_be_visible()
+        # The row that had the focus is gone.
+        expect(add(page, "lint")).to_have_count(1)
+        expect(key(page, "kits:back")).to_be_focused()
+        more = shared_words(page, "lint")
+        expect(more).to_have_text("Files included · 1 file")
         expect(room(page)).to_have_text("2 of 2 included · 1 as files")
         more.click()
         expect(panel(page).locator("pre")).to_contain_text("Run lint.")
@@ -2054,27 +2057,9 @@ def test_an_item_lost_in_a_rescan_stays_in_the_shared_kit(browser, linker):
         assert only_gist(github)["description"] == "Kitden Kit: Team Kit"
 
 
-def test_a_skill_that_came_back_does_not_say_that_it_is_away(browser, linker, monkeypatch):
-    folder = linker.home / ".claude/skills/lint"
-    with clipboard_tab(browser, linker.url) as page:
-        one_read_a_scan(page, monkeypatch)
-        lint_shared(page)
-        text = (folder / "SKILL.md").read_text()
-        shutil.rmtree(folder)
-        rescan(page)
-        expect(key(page, "kits:more:kept:skill:lint")).to_have_text(
-            "Kept as shared · Not in this project and client"
-        )
-        write_skill(folder, {"SKILL.md": text})
-        rescan(page)
-        expect(key(page, "kits:row:kept:skill:lint")).to_have_count(0)
-        expect(words(page, "lint")).to_have_text("Kept as shared")
-        assert len(page.refused) == 1 and page.refused[0][0].endswith(EXPORT), page.refused
-
-
-def test_a_press_on_a_row_that_went_to_its_shared_form_takes_it_out(browser, linker):
-    """lint can no longer go as it is here while the mouse is down on it: the press is for what the
-    row had, and adds no other copy."""
+def test_a_press_on_a_row_that_went_to_its_shared_form_changes_nothing(browser, linker):
+    """lint can no longer go as it is here while the mouse is down on it: the press began on another
+    Kit, and must not put this computer's copy back."""
     with clipboard_tab(browser, linker.url) as page:
         build(page, "review", "lint")
         page.get_by_role("switch", name="Include files").click()
@@ -2086,12 +2071,14 @@ def test_a_press_on_a_row_that_went_to_its_shared_form_takes_it_out(browser, lin
         page.mouse.down()
         row.focus()  # a mouse press takes the focus off a button in WebKit, as in Safari
         (linker.home / ".claude/skills/lint/notes.md").write_text(TOKEN_NOTE)
-        expect(words(page, "lint")).to_contain_text("Kept as shared")
+        # The group cannot be drawn before the release.
+        expect(row).to_have_attribute("aria-pressed", "false")
         expect(update(page)).to_be_disabled()
         page.mouse.up()
-        expect(in_kit(page)).to_have_text("1")
-        expect(row).to_have_attribute("aria-pressed", "false")
-        expect(row).to_be_focused()
+        expect(shared_row(page, "lint")).to_have_attribute("aria-pressed", "true")
+        expect(row.last).to_have_attribute("aria-pressed", "false")
+        expect(row.last).to_be_focused()
+        expect(in_kit(page)).to_have_text("2")
 
 
 def put_in_clipboard(page, text: str) -> None:
@@ -2331,7 +2318,7 @@ def test_a_kit_of_kept_items_alone_works_whole(browser, linker, tmp_path, monkey
             linker.home / ".claude/plugins/installed_plugins.json", lambda d: d["plugins"].clear()
         )
         rescan(page)
-        kept = key(page, "kits:row:kept:skill:lint")
+        kept = shared_row(page, "lint")
         expect(kept).to_have_attribute("aria-pressed", "true")
         expect(cells(page)).to_have_count(1)
         # Until the file is there the Kit counts as not sent, and the load would ask.
@@ -2366,32 +2353,41 @@ def test_a_kit_of_kept_items_alone_works_whole(browser, linker, tmp_path, monkey
         assert page.refused[0][1] == 422
 
 
-def test_this_computers_copy_is_sent_only_after_two_presses(browser, linker):
+def test_use_local_sends_this_computers_copy_with_update(browser, linker, monkeypatch):
     github = linker.github
     with clipboard_tab(browser, linker.url) as page:
+        one_read_a_scan(page, monkeypatch)  # a second one could put the file back under a press
         lint_shared(page)
         load(page)
-        expect(words(page, "lint")).to_have_text("Kept as shared")
+        expect(shared_words(page, "lint")).to_have_text("Files included · 1 file")
         before = newest(only_gist(github))
         lint = linker.home / ".claude/skills/lint/SKILL.md"
         lint.write_text(lint.read_text() + "\nA line of today.\n")
         rescan(page)
-        expect(words(page, "lint")).to_have_text("Kept as shared · Local copy differs")
+        expect(shared_words(page, "lint")).to_have_text("Local copy differs")
+        use = page.get_by_role("button", name="Use local for lint", exact=True)
         expect(update(page)).to_be_disabled()
+        use.focus()
+        page.keyboard.down("Enter")
+        page.keyboard.down("Enter")  # held: the repeat comes to the plus and does nothing
+        page.keyboard.up("Enter")
+        expect(shared_row(page, "lint")).to_be_focused()
+        expect(shared_row(page, "lint")).to_have_attribute("aria-pressed", "false")
+        local = add(page, "lint").last
+        expect(local).to_have_attribute("aria-pressed", "true")
+        expect(room(page)).to_have_text("1 of 1 included · 1 as files")
+        shared_row(page, "lint").click()  # the way back, and again
+        expect(local).to_have_attribute("aria-pressed", "false")
+        use.click()
+        expect(update(page)).to_be_enabled()
         switch = page.get_by_role("switch", name="Include files")
         expect(switch).to_have_attribute("aria-checked", "false")
-        add(page, "lint").click()
-        expect(in_kit(page)).to_have_text("0")
-        switch.click()
-        add(page, "lint").click()
-        # The shared one stands apart now, out of the Kit.
-        expect(words(page, "lint").first).to_contain_text("Files included")
-        expect(update(page)).to_be_enabled()
         assert newest(only_gist(github)) == before
         update(page).click()
         expect(room(page)).to_have_text("1 of 1 included · 1 as files · Updated")
         after = newest(only_gist(github))
         assert "A line of today." in after and "A line of today." not in before
+        expect(page.get_by_role("heading", name="Shared copy")).to_have_count(0)
 
 
 @pytest.mark.parametrize("way", ["Share as new", "Load from GitHub"])
@@ -2429,7 +2425,7 @@ def test_a_kit_changed_on_github_has_two_ways_out(browser, linker, way):
             press(page, yes)
             expect(key(page, "kits:name")).to_have_value("Theirs")
             expect(room(page)).to_have_text("1 of 1 included")
-            expect(add(page, "lint")).to_have_attribute("aria-pressed", "true")
+            expect(shared_row(page, "lint")).to_have_attribute("aria-pressed", "true")
             expect(update(page)).to_be_focused()
             assert set(github.names) <= {"who", "facts"} and len(github.gists) == 1
         assert newest(github.gists[first["id"]]) == other
@@ -2629,20 +2625,23 @@ def test_each_way_out_is_pressed_once(browser, linker):
             page.reload()
 
 
-def test_kept_words_and_the_menu_in_a_narrow_window(browser, linker):
+def test_kept_words_and_the_menu_in_a_narrow_window(browser, linker, monkeypatch):
     with clipboard_tab(browser, linker.url) as page:
+        one_read_a_scan(page, monkeypatch)
         page.set_viewport_size({"width": 390, "height": 844})
         lint_shared(page)
         lint = linker.home / ".claude/skills/lint/SKILL.md"
         load(page)
         lint.write_text(lint.read_text() + "\nA line of today.\n")
         rescan(page)
-        line = words(page, "lint").locator("span")
-        expect(line).to_have_text("Kept as shared · Local copy differs")
+        line = shared_words(page, "lint").locator("span")
+        expect(line).to_have_text("Local copy differs")
         wide, high, room_for, tall = line.evaluate(
             "n => [n.scrollWidth, n.scrollHeight, n.clientWidth, n.clientHeight]"
         )
         assert wide <= room_for and high <= tall
+        use = page.get_by_role("button", name="Use local for lint", exact=True)
+        expect(use).to_be_in_viewport(ratio=1)
         # The menu stays in the window, with a short name and a long one.
         for name in ("A", "Team Kit " + "for reviews " * 4):
             key(page, "kits:name").fill(name)
@@ -3673,141 +3672,36 @@ def kept_kit(page, *names: str) -> None:
     expect(in_kit(page)).to_have_text(str(len(names)))
 
 
-@pytest.mark.parametrize("part", ["row", "more"])
-@pytest.mark.parametrize("move", ["gone", "second copy", "installed"])
-def test_a_kept_item_that_moves_in_a_read_keeps_the_focus(tab, sender, move, part):
-    name = "fresh-one" if move == "installed" else "lint"
-    kept_kit(tab, name)
-    cell = tab.locator('#main [data-focus^="kits:row:"][aria-pressed="true"]')
-    apart = f"kits:{part}:kept:skill:{name}"
-    here = tab.locator(f'#main [data-focus^="kits:{part}:other:"]', has_text="Kept as shared")
-    if part == "row":
-        here = tab.locator('#main [data-focus^="kits:row:other:"][aria-pressed="true"]')
-    before, after = (key(tab, apart), here) if move == "installed" else (here, key(tab, apart))
-    expect(before).to_have_count(1)
-    before.focus()
-    if move == "gone":
-        shutil.rmtree(sender.home / ".claude/skills/lint")
-    elif move == "installed":
-        write_skill(
-            sender.home / ".claude/skills/fresh-one",
-            {"SKILL.md": "---\nname: fresh-one\ndescription: New.\n---\n"},
-        )
-    else:
-
-        def twice(route):
-            """lint once more, as another skill of this computer that can be picked."""
-            found = route.fetch().json()
-            for group in found["groups"]:
-                for item in [i for i in group["items"] if i["name"] == "lint"]:
-                    other = json.loads(json.dumps(item)) | {"id": "another-lint"}
-                    if "kit" in other:
-                        other["kit"]["claude_code"] = {"id": "0" * 16}
-                        other["items"]["claude_code"] = ["0" * 16]
-                    group["items"].append(other)
-            route.fulfill(json=found)
-
-        for url in (LIST, MAP):
-            tab.route(url, twice)
-    rescan_in_place(tab)
-    expect(after).to_have_count(1)
-    expect(before).to_have_count(0)
-    expect(cell).to_have_count(1)
-    expect(after).to_be_focused()
-
-
-def test_details_of_a_kept_item_that_moves_close_to_its_new_place(tab, sender):
+def test_a_shared_item_keeps_its_row_and_the_focus_over_a_rescan(tab, sender):
     kept_kit(tab, "lint")
-    words(tab, "lint").click()
+    row, folder = shared_row(tab, "lint"), sender.home / ".claude/skills/lint"
+    text = (folder / "SKILL.md").read_text()
+    row.focus()
+    shutil.rmtree(folder)
+    rescan_in_place(tab)
+    expect(add(tab, "lint")).to_have_count(1)
+    expect(row).to_be_focused()
+    expect(row).to_have_attribute("aria-pressed", "true")
+    shared_words(tab, "lint").click()
     close = panel(tab).get_by_role("button", name="Close")
     close.focus()
-    shutil.rmtree(sender.home / ".claude/skills/lint")
+    write_skill(folder, {"SKILL.md": text})
     rescan_in_place(tab)
-    more = key(tab, "kits:more:kept:skill:lint")
-    expect(more).to_be_visible()
+    expect(add(tab, "lint")).to_have_count(2)
     expect(close).to_be_focused()
     tab.keyboard.press("Enter")
-    expect(more).to_be_focused()
+    expect(shared_words(tab, "lint")).to_be_focused()
 
 
-def test_details_of_a_pick_that_goes_back_give_the_focus_to_its_row(browser, linker):
+def test_details_of_a_pick_that_goes_back_close(browser, linker):
     with clipboard_tab(browser, linker.url) as page:
         lint_shared(page)
         details(page, "lint").get_by_role("button", name="Close").focus()
         shutil.rmtree(linker.home / ".claude/skills/lint")
         rescan_in_place(page)
         expect(panel(page)).to_have_count(0)
-        expect(key(page, "kits:more:kept:skill:lint")).to_be_focused()
-
-
-FOCUS_LOG = """() => {
-  window.focused = [];
-  const add = ({ target }) => window.focused.push(target.dataset.focus || target.tagName);
-  document.addEventListener("focusin", add);
-}"""
-
-
-def test_a_kept_item_beside_a_new_pick_moves_the_focus_once(tab, sender):
-    """Its old row still stands, for this computer's copy: the focus never goes there. The pick
-    comes through the session: no press adds it while the kept item is on that row (a press there
-    takes the kept one out, and the group's button and Select all pass that row by)."""
-    kept_kit(tab, "lint")
-    here = tab.locator('#main [data-focus^="kits:row:other:"][aria-pressed="true"]')
-    here.focus()
-    tab.evaluate(FOCUS_LOG)
-    # This computer's lint too: the kept one stands apart.
-    tab.evaluate(
-        """async () => {
-          const id = madeKit.drawn.flatMap((g) => g.rows).find((r) => r.name === "lint").id;
-          madeKit.session.addMany([{ id, kind: "skill", name: "lint" }]);
-        }"""
-    )
-    apart = "kits:row:kept:skill:lint"
-    expect(key(tab, apart)).to_be_focused()
-    assert tab.evaluate("window.focused") == [apart]
-
-
-@pytest.mark.parametrize("part", ["row", "more", "let go beside"])
-def test_a_mouse_held_through_a_read_keeps_the_focus(tab, sender, part):
-    kept_kit(tab, "lint")
-    here = tab.locator('#main [data-focus^="kits:row:other:"][aria-pressed="true"]')
-    pressed = words(tab, "lint") if part == "more" else here
-    mouse_over(tab, pressed)
-    tab.mouse.down()
-    pressed.focus()  # a mouse press takes the focus off a button in WebKit, as in Safari
-    shutil.rmtree(sender.home / ".claude/skills/lint")
-    with tab.expect_response(MAP):
-        rescan_in_place(tab)
-    tab.wait_for_timeout(500)
-    if part == "let go beside":
-        tab.mouse.move(5, 5)
-    tab.mouse.up()
-    apart = key(tab, "kits:row:kept:skill:lint")
-    expect(apart).to_have_attribute("aria-pressed", str(part != "row").lower())
-    if part != "more":
-        expect(apart).to_be_focused()
-    else:
-        panel(tab).get_by_role("button", name="Close").click()
-        expect(key(tab, "kits:more:kept:skill:lint")).to_be_focused()
-
-
-def test_a_groups_button_with_nothing_left_gives_the_focus_to_the_way_back(tab):
-    """Every skill of the group is kept, and this computer's lint is picked beside its own."""
-    open_site(tab)
-    key(tab, "kits:new").click()
-    skills = tab.locator('#main [data-focus^="kits:row:other:"] > .cut').all_text_contents()
-    kept_kit(tab, *skills)
-    # The kept item out, this computer's copy in, and the kept item in again.
-    press(tab, add(tab, "lint"))
-    press(tab, add(tab, "lint"))
-    kept = key(tab, "kits:row:kept:skill:lint")
-    press(tab, kept)
-    expect(kept).to_have_attribute("aria-pressed", "true")
-    group = key(tab, "kits:group:other")
-    press(tab, group)
-    expect(kept).to_have_count(0)
-    expect(group).to_be_hidden()
-    expect(key(tab, "kits:back")).to_be_focused()
+        expect(shared_row(page, "lint")).to_be_visible()
+        expect(page.locator("#main")).to_be_focused()
 
 
 def test_a_held_row_taken_out_keeps_the_focus_after_a_read(tab, sender):
@@ -4266,7 +4160,12 @@ def test_keys_only_build_and_download(tab, tmp_path):
     expect(tab.locator("#drawer.open")).to_have_count(0)
     expect(row).to_be_focused()
     go("kits:files")
-    tab.keyboard.press("Enter")
+    switch = key(tab, "kits:files")
+    for name, on in (("Enter", "true"), ("Space", "false"), ("Enter", "true")):
+        tab.keyboard.down(name)
+        tab.keyboard.down(name)  # held: it turns once
+        tab.keyboard.up(name)
+        expect(switch).to_have_attribute("aria-checked", on)
     expect(room(tab)).to_have_text("2 of 2 included · 1 as files")
     go("kits:download")
     with tab.expect_download() as saving:
@@ -4402,18 +4301,19 @@ def test_a_held_row_keeps_a_line_for_its_button_in_a_narrow_window(tab, sender):
     assert below.evaluate("n => n.offsetTop") == top
 
 
-def test_a_rows_own_reason_is_whole_in_a_narrow_window(tab, sender):
+def test_a_rows_own_reason_is_whole_in_a_narrow_window(tab, sender, monkeypatch):
     """It wraps beside the server's words, and no row moves when the pick goes out."""
+    one_read_a_scan(tab, monkeypatch)  # a second one would make the rows again under the measures
     second_copy(tab, sender)
     tab.set_viewport_size({"width": 390, "height": 844})
     settings = sender.home / ".claude/settings.json"
     # The copy that loads is off too: the row says so, beside the server's words for the pick.
     edit_json(settings, lambda d: d.update({"skillOverrides": {"twocopy": "off"}}))
-    with tab.expect_response(lambda r: r.url.endswith(EXPORT)):
+    with tab.expect_response(MAP), tab.expect_response(lambda r: r.url.endswith(EXPORT)):
         tab.locator("#rescan").click()
     expect(words(tab, "twocopy")).not_to_have_text("")
     note = tab.locator("#main .kit-row-note > .mirror-note")
-    expect(note).to_have_count(1)
+    expect(note).to_have_count(1)  # the rows of that read are drawn
     long = "Another skill with this name loads here instead of this one"
     note.evaluate("(node, long) => { node.textContent = long; }", long)
     assert note.evaluate("n => n.scrollWidth <= n.clientWidth && n.scrollHeight <= n.clientHeight")
