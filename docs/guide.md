@@ -420,8 +420,8 @@ from the page yet. Open **Kits**, then choose a project and a client.
   while you hold the mouse button down on one of them, nothing is saved or sent: press again.
 - **Kits** holds one Kit at a time. It stays when you go to another page of Kitden. Another
   project, client or card asks before it clears changes you have not shared; a shared Kit with none
-  goes at once. A shared Kit you leave (for a new Kit, another card, client or project, by **Clear**,
-  or by a reload) stays on GitHub.
+  goes with no question. A shared Kit you leave (for a new Kit, another card, client or project, by
+  **Clear**, or by a reload) stays on GitHub.
 - **Your Kits** has the Kits you shared. **Show** reads them from GitHub with your `gh`. A card opens
   one to update or delete it, on any computer where `gh` is signed in to the same account.
   **On GitHub** marks a gist that Kitden may not change; its card opens it there. Not in the demo.

@@ -317,8 +317,8 @@ _working = threading.Lock()  # a thread's lock, so a request that is dropped can
 
 @contextlib.contextmanager
 def alone() -> Iterator[None]:
-    """One worker at a time shares, opens, updates or deletes; a second is refused at once. Not
-    taken twice: only the function a route calls takes it."""
+    """One worker at a time shares, lists, opens, updates or deletes; a second is refused at once.
+    Not taken twice: only the function a route calls takes it."""
     if not _working.acquire(blocking=False):
         raise Refused("busy", BUSY)
     try:

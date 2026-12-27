@@ -408,7 +408,7 @@ KIT_BODY = 2 * PACKAGE_MAX_BYTES + 4096
 KIT_IDS_BODY = 16 * 1024
 # An export: the ids, and the text of an earlier Kit whose rows it keeps.
 KIT_EXPORT_BODY = KIT_BODY + KIT_IDS_BODY
-LINK_BODY = 4096  # a Kit link request, or a shared Kit's id
+LINK_BODY = 4096  # a Kit link request, a list's page, or a shared Kit's id
 ITEM_ID = re.compile(r"[0-9a-f]{16}")  # model._hash
 CATALOG_ID = re.compile(r"[0-9a-f]{24}")  # discovery.row_key
 KIT_ROWS = f"Choose 1 to {KIT_MAX_ITEMS} different rows."
