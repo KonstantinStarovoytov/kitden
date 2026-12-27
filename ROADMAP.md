@@ -7,7 +7,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ## Done
 
-### Not yet released
+### 2.2.0
 
 - **Update or delete a Kit you shared:** **Update** changes the same gist, so its link stays.
   **Delete…** removes the gist (#418).
