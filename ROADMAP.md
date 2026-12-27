@@ -1,6 +1,6 @@
 # Kitden roadmap
 
-Last updated: 2026-12-26
+Last updated: 2026-12-27
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
@@ -1157,7 +1157,6 @@ ships yet.
 
 ## Next
 
-- A list of the Kits you shared, read from GitHub, to open one for editing on another day.
 - Find and fix the jump when a Gateway stack first opens ([#15](https://github.com/KonstantinStarovoytov/kitden/issues/15)).
 - Two different servers with the same name: a catalog server is refused when a client already
   has another server of that name; hold both under distinct names.
