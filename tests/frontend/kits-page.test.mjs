@@ -1861,3 +1861,20 @@ test('a new Kit goes to the account whose list was on screen when it began', asy
     });
   }
 });
+
+test('a held Enter goes neither back from a card it opened nor into the Kit in work', async (t) => {
+  const it = await mineKit(t);
+  await it.go(SHOW);
+  Object.assign(it.answers, { [OPEN]: wholeOf(ROWA), '/api/kits/export': exported });
+  await enterDown(it, card(IDA));
+  await it.settle();
+  await fileThere(it);
+  await enterDown(it, 'kits:back', true); // the focus is there now
+  assert.equal(it.shown('kits:back'), true);
+  await enterDown(it, 'kits:back');
+  assert.equal(it.shown('kits:resume'), true);
+  await enterDown(it, 'kits:resume', true);
+  assert.equal(it.shown('kits:resume'), true);
+  await enterDown(it, 'kits:resume');
+  assert.equal(it.shown('kits:back'), true);
+});

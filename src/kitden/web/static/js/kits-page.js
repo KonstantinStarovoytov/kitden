@@ -516,15 +516,19 @@ export function cardNote(kit) {
   return hasUnsent(kit) ? NOT_SENT : kitDate(saved.updated);
 }
 
-const resumeCard = (kit) => shelfCard({
-  key: "kits:resume", mark: "layers", label: kit.session.name.trim() || NO_NAME, note: cardNote(kit),
-  press: ({ detail }) => {
-    if (detail > 1) return; // of a double click on Clear and switch, which stood here
-    showScreen("build");
-    render();
-    focusOn("kits:back");
-  },
-});
+function resumeCard(kit) {
+  const card = shelfCard({
+    key: "kits:resume", mark: "layers", label: kit.session.name.trim() || NO_NAME, note: cardNote(kit),
+    press: ({ detail }) => {
+      if (detail > 1) return; // of a double click on Clear and switch, which stood here
+      showScreen("build");
+      render();
+      focusOn("kits:back");
+    },
+  });
+  pressesOnce(card); // it has the focus after Back
+  return card;
+}
 
 // The same on the card that is there: its focus and a press on it stay.
 function showNote(kit) {

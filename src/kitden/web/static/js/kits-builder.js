@@ -166,6 +166,7 @@ function headNodes(kit) {
   const back = button("Kits", () => kit.leave(), "btn ghost small kits-back");
   back.prepend(icon("arrow-left", 14));
   back.dataset.focus = "kits:back";
+  pressesOnce(back); // it has the focus when a card opens
   const name = el("input");
   name.type = "text";
   name.autocomplete = "off";
