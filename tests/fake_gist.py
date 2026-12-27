@@ -10,10 +10,14 @@ Checked by hand 2026-12-25 (gh 2.103.3): `history` is newest first, also in a ch
 the same content with another description is a new revision; `truncated` is there, false; `size`
 counts bytes; asked for its facts, a deleted gist ends with code 1 and "HTTP 404" in standard
 error; a delete with `--silent` prints nothing.
+Checked by hand 2026-12-26 (gh 2.103.3), for the list: with `-i` the status line ends in LF, each
+header and the empty line in CR LF, then come the number of gists and the rows, each ending in LF;
+there is one `X-Oauth-Scopes` header; a page past the end gives 0 and ends with code 0.
 Not as here: GitHub still served a deleted gist's text at its pinned address 200 seconds later, so
 no test may take from this fake that a deleted Kit cannot be read.
 not checked: a change or delete by another account, or of a gist that is gone, is a 404; the same
-content with the same description is a new revision.
+content with the same description is a new revision; what the list answers to a token without the
+gist scope.
 """
 
 import contextlib
@@ -32,6 +36,7 @@ from typing import ClassVar
 FILE = "kitden-kit.json"
 GIST = "https://gist.github.com"
 HOLD_SECONDS = 20
+PER_PAGE = 100
 NOT_FOUND = (1, '{"message": "Not Found", "status": "404"}', "gh: Not Found (HTTP 404)\n")
 
 
@@ -79,16 +84,57 @@ def _facts(gist: dict) -> str:
     return json.dumps({**shown, "versions": gist["versions"][:2]}) + "\n"
 
 
+def _add(state: dict, text: str, description: str) -> dict:
+    """A new secret gist of the account, with one Kit file."""
+    me, made = state["account"], _next(state, 32)
+    gist = state["gists"][made] = {
+        "id": made,
+        "owner": me["id"],
+        "login": me["login"],
+        "public": False,
+        "description": description,
+        "updated": "",
+        "cut": False,
+        "files": 1,
+        "kit": True,
+        "size": 0,
+        "versions": [],
+        "texts": {},
+    }
+    _touch(state, gist, text)
+    return gist
+
+
+def _list(state: dict, page: int) -> str:
+    """What `gh api -i` prints for a page of the account's gists, with the filter LIST."""
+    mine = [gist for gist in state["gists"].values() if gist["owner"] == state["account"]["id"]]
+    mine.sort(key=lambda gist: gist["updated"], reverse=True)
+    shown = mine[(page - 1) * PER_PAGE : page * PER_PAGE]
+    keys = ("id", "owner", "login", "public", "description", "updated", "files")
+    rows = [
+        json.dumps({key: gist[key] for key in keys} | {"description": gist["description"][:73]})
+        for gist in shown
+        if gist["kit"]
+    ]
+    scopes = "" if state["scopes"] is None else f"X-Oauth-Scopes: {state['scopes']}\r\n"
+    head = f"HTTP/2.0 200 OK\nX-Made-Up: zq-gh-header\r\n{scopes}\r\n"
+    return head + "".join(f"{line}\n" for line in (len(shown), *rows))
+
+
 # --- The script ---------------------------------------------------------------------------------
 
 
 def _read(state: dict, args: list[str]) -> tuple[str, str]:
-    """The command's name and the gist it is about; "unknown" when Kitden does not run it."""
+    """The command's name and the gist it is about (for a list, its page); "unknown" when Kitden
+    does not run it."""
     who, facts = ["--jq", state["who"]], ["--jq", state["facts"]]
     if args == ["api", "user", *who]:
         return "who", ""
     if args[:3] == ["gist", "create", "--desc"] and args[4:] == ["--filename", FILE, "-"]:
         return "create", ""
+    page = re.fullmatch(r"gists\?per_page=100&page=([1-9][0-9]*)", args[2]) if args[2:] else None
+    if page and args == ["api", "-i", args[2], "--jq", state["list"]]:
+        return "list", page.group(1)
     for name, before, after in (
         ("facts", ["api"], facts),
         ("patch", ["api", "--method", "PATCH"], ["--input", "-", *facts]),
@@ -109,23 +155,10 @@ def _act(state: dict, name: str, gist: str, args: list[str], data: bytes) -> tup
     if name == "who":
         return 0, json.dumps([me["id"], me["login"]]) + "\n", ""
     if name == "create":
-        made = _next(state, 32)
-        gists[made] = {
-            "id": made,
-            "owner": me["id"],
-            "login": me["login"],
-            "public": False,
-            "description": args[3],
-            "updated": "",
-            "cut": False,
-            "files": 1,
-            "kit": True,
-            "size": 0,
-            "versions": [],
-            "texts": {},
-        }
-        _touch(state, gists[made], data.decode())
-        return 0, f"{GIST}/{me['login']}/{made}\n", ""
+        made = _add(state, data.decode(), args[3])
+        return 0, f"{GIST}/{me['login']}/{made['id']}\n", ""
+    if name == "list":
+        return 0, _list(state, int(gist)), ""
     found = gists.get(gist)
     if found is None or (name != "facts" and found["owner"] != me["id"]):
         return NOT_FOUND
@@ -192,6 +225,8 @@ class FakeGitHub:
         state = {
             "who": kit_link.who_command()[-1],
             "facts": kit_link.FACTS,
+            "list": kit_link.LIST,
+            "scopes": "gist, read:org, repo",
             "account": {"id": 1001, "login": "someone"},
             "gists": {},
             "runs": [],
@@ -247,7 +282,7 @@ class FakeGitHub:
 
     @property
     def names(self) -> list[str]:
-        """Each run's command: who, facts, create, patch, delete or unknown."""
+        """Each run's command: who, facts, list, create, patch, delete or unknown."""
         return [name for name, _, _ in self._state["runs"]]
 
     @property
@@ -265,6 +300,18 @@ class FakeGitHub:
     def switch(self, id: int, login: str) -> None:
         with opened(self.folder) as state:
             state["account"] = {"id": id, "login": login}
+
+    def add(self, *, text: str = "", **facts) -> str:
+        """A gist of the account made elsewhere: its id."""
+        with opened(self.folder) as state:
+            gist = _add(state, text, "")
+            _edit(state, gist, None, facts)
+            return gist["id"]
+
+    def scopes(self, value: str | None) -> None:
+        """The value of the list's `X-Oauth-Scopes` header; None for no such header."""
+        with opened(self.folder) as state:
+            state["scopes"] = value
 
     def edit(self, gist: str, *, text: str | None = None, **facts) -> None:
         """A change made on another computer. A text is always a new revision."""

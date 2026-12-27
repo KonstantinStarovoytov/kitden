@@ -1688,6 +1688,161 @@ def test_opening_checks_the_gist_and_reads_that_revision(github, home):
         assert (got.state, got.words) == ("not_ours", kit_link.NOT_OURS)
 
 
+# --- The list of the Kits you shared --------------------------------------------------------------
+
+LIST_FILTER = (
+    'length, (.[] | select(.files | has("kitden-kit.json")) | {id, owner: .owner.id, '
+    'login: .owner.login, public, description: (.description // "")[:73], '
+    "updated: .updated_at, files: (.files | length)} | tojson)"
+)
+ROW = {
+    "id": ID,
+    "owner": OWNER,
+    "login": USER,
+    "public": False,
+    "description": "Kitden Kit: Code review",
+    "updated": "2026-12-25T10:00:00Z",
+    "files": 1,
+}
+KIT_ROW = kit_link.Listed(
+    ID, f"https://gist.github.com/{USER}/{ID}", "Code review", "2026-12-25T10:00:00Z", True
+)
+PRIVATE = f"X-Made-Up: {OUT_MARK}\r\n"
+HEAD = f"HTTP/2.0 200 OK\n{PRIVATE}X-Oauth-Scopes: gist, repo\r\n\r\n"
+
+
+def listing(folder: Path, answer: str, who: str = ME):
+    """`find` for a `gh` that prints `answer`, byte for byte, to the list command."""
+    folder.mkdir(parents=True)
+    (folder / "answer").write_bytes(answer.encode())
+    return found(fake_gh(folder, "exit 9", 'cat "$d/answer"', who))
+
+
+def page_of(*rows: object, head: str = HEAD, count: int | None = None) -> str:
+    lines = [row if isinstance(row, str) else json.dumps(row, ensure_ascii=False) for row in rows]
+    return head + "\n".join([str(len(rows) if count is None else count), *lines]) + "\n"
+
+
+def test_the_list_runs_who_and_one_command(tmp_path, home):
+    where = tmp_path / "list"
+    got = kit_link.my_kits(1, None, home, listing(where, page_of(ROW)))
+    assert got == kit_link.MyKits(OWNER, (KIT_ROW,), more=False, unread=0)  # no header in it
+    assert args(where / "who-args") == ["api", "user", "--jq", "[.id, .login] | tojson"]
+    assert args(where / "api-args") == [
+        "api",
+        "-i",
+        "gists?per_page=100&page=1",
+        "--jq",
+        LIST_FILTER,
+    ]
+
+
+def test_what_a_row_is(tmp_path, home):
+    long = "Kitden Kit: " + "a" * 61
+    cases = [
+        ({}, ("Code review", True)),
+        ({"description": "Kitden Kit"}, ("", True)),
+        ({"public": True}, ("Code review", False)),
+        ({"files": 2}, ("Code review", False)),
+        ({"owner": 2002}, ("Code review", False)),
+        ({"description": long}, (long, False)),
+        ({"description": "<b>My\u2028notes</b>"}, ("<b>My\u2028notes</b>", False)),  # one line
+    ]
+    rows = [{**ROW, **more} for more, _ in cases]
+    got = kit_link.my_kits(1, None, home, listing(tmp_path / "rows", page_of(*rows)))
+    assert [(kit.name, kit.ours) for kit in got.kits] == [wanted for _, wanted in cases]
+    # An odd row is counted, and the good ones stay.
+    odd = [
+        {**ROW, "id": "../user"},
+        {**ROW, "owner": "1"},
+        {**ROW, "login": "a/b"},
+        {**ROW, "public": None},
+        {**ROW, "description": "a" * 74},
+        {**ROW, "updated": "today"},
+        {**ROW, "files": 0},
+        {**ROW, "more": 1},
+        [1],
+        "not json",
+    ]
+    got = kit_link.my_kits(1, None, home, listing(tmp_path / "odd", page_of(ROW, *odd)))
+    assert (got.kits, got.unread) == ((KIT_ROW,), len(odd))
+
+
+def test_a_full_page_has_more_and_one_past_the_end_is_empty(tmp_path, home):
+    for count, more in ((0, False), (99, False), (100, True)):
+        got = kit_link.my_kits(2, OWNER, home, listing(tmp_path / str(count), page_of(count=count)))
+        assert got == kit_link.MyKits(OWNER, (), more=more, unread=0)
+
+
+@pytest.mark.parametrize(
+    ("head", "taken"),
+    [
+        ("X-Oauth-Scopes: gist, repo\r\n", True),
+        ("x-oauth-scopes: repo,gist\r\n", True),
+        ("Date: x\r\n", True),  # a token of another kind
+        ("X-Oauth-Scopes: repo, read:org\r\n", False),
+        ("X-Oauth-Scopes: \r\n", False),
+        ("X-Oauth-Scopes: gists\r\n", False),
+        ("X-Oauth-Scopes: repo\r\nX-Accepted-Oauth-Scopes: gist\r\n", False),
+    ],
+)
+def test_the_scope_header_decides_only_when_it_is_there(tmp_path, home, head, taken):
+    find = listing(tmp_path / "scope", page_of(head=f"HTTP/2.0 200 OK\n{PRIVATE}{head}\r\n"))
+    if taken:
+        assert kit_link.my_kits(1, None, home, find).kits == ()
+        return
+    got = refusal(lambda: kit_link.my_kits(1, None, home, find))
+    assert (got.state, got.words, got.help) == ("sign_in", GH_NO_GIST, REFRESH)
+    assert not [words for words in ("read:org", "repo", OUT_MARK) if words in said(got)]
+
+
+def test_a_list_that_failed_is_never_an_empty_one(tmp_path, home, caplog):
+    none = ("no_answer", "GitHub did not answer.")
+    ends = [
+        ("exit 4", ("sign_in", GH_SIGNED_OUT)),
+        (f'echo "{OUT_MARK} (HTTP 401)" >&2; exit 1', ("sign_in", GH_SIGNED_OUT)),
+        ("echo 'This needs the gist scope. (HTTP 404)' >&2; exit 1", ("sign_in", GH_NO_GIST)),
+        (f'echo "{OUT_MARK} (HTTP 403)" >&2; exit 1', ("limit", kit_link.GH_LIMIT)),
+        (f'echo "{OUT_MARK} (HTTP 404)" >&2; exit 1', none),
+        (f'echo "{OUT_MARK}" >&2; exit 1', none),
+        ("printf 'HTTP/2.0 200 OK\\n\\r\\n0\\n'; head -c 70000 /dev/zero | tr '\\0' x", none),
+        (f"echo {OUT_MARK}", none),
+        ("printf '0\\n'", none),  # no headers
+        ("printf 'HTTP/2.0 200 OK\\n\\r\\n'", none),  # no number
+        ("printf 'HTTP/2.0 200 OK\\n\\r\\n101\\n'", none),
+        ("printf 'HTTP/2.0 304 Not Modified\\n\\r\\n0\\n'", none),
+        (f"printf 'HTTP/2.0 200 OK\\n{OUT_MARK}\\r\\n\\r\\n0\\n'", none),  # no colon
+    ]
+    for n, (api, wanted) in enumerate(ends):
+        script = fake_gh(tmp_path / f"end-{n}", "exit 9", api)
+        got = refusal(lambda: kit_link.my_kits(1, None, home, found(script)))  # noqa: B023
+        assert (got.state, got.words) == wanted, api
+        assert OUT_MARK not in said(got)
+    assert OUT_MARK not in caplog.text
+
+
+def test_the_list_of_another_account_is_not_read(github, home):
+    got = refusal(lambda: kit_link.my_kits(2, 2002, home, github.find))
+    assert (got.state, got.now, github.names) == ("account", 1001, ["who"])
+    assert got.words == "Another GitHub account is signed in."
+
+
+def test_the_list_shows_what_was_shared(github, home):
+    held = shared(github, home)
+    other = github.add(description="My notes", files=2)
+    github.add(kit=False)
+    github.forget_runs()
+    got = kit_link.my_kits(1, None, home, github.find)
+    assert [(kit.id, kit.ours) for kit in got.kits] == [(other, False), (held.id, True)]
+    assert github.names == ["who", "list"]
+    github.scopes(None)
+    assert kit_link.my_kits(1, None, home, github.find) == got
+    github.scopes("repo")
+    assert refusal(lambda: kit_link.my_kits(1, None, home, github.find)).words == GH_NO_GIST
+    with pytest.raises(ValueError):
+        kit_link.my_kits(0, None, home, github.find)
+
+
 def test_one_worker_at_a_time(github, home):
     held = shared(github, home)
     with kit_link.alone():
@@ -1696,6 +1851,7 @@ def test_one_worker_at_a_time(github, home):
             lambda: delete(github, home, held),
             lambda: kit_link.open_kit(held.id, None, home, github.find, github.get),
             lambda: share(github, home, KIT, "Code review"),
+            lambda: kit_link.my_kits(1, None, home, github.find),
         ):
             got = refusal(run)
             assert (got.state, got.words) == ("busy", "Kitden is busy.")
