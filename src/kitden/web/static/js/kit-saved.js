@@ -14,6 +14,7 @@ export const DELETE_UNSURE = "Could not tell whether the Kit was deleted.";
 export const GH_UNSURE = "Could not tell whether the link was made. Check your GitHub gists before sharing again.";
 export const KIT_CHANGED_THERE = "Changed on GitHub. Not updated.";
 export const GH_NO_ANSWER = "GitHub did not answer.";
+export const BUSY = "Kitden is busy.";
 export const CANNOT_SEND = "One item cannot be sent. Take it out.";
 export const RUN_THIS = "Run this in your terminal, then try again.";
 export const UPDATE = "Update";
@@ -29,7 +30,7 @@ export const HISTORY = "GitHub keeps earlier versions: a file you take out can s
 
 const LINK = "/api/kits/link";
 const CHANGE = "/api/kits/mine/update";
-const OPEN = "/api/kits/mine/open";
+export const OPEN = "/api/kits/mine/open";
 const REMOVE = "/api/kits/mine/delete";
 
 // The gist's description for a Kit's name, as the server writes it (kit_link.py description_of).
@@ -47,28 +48,41 @@ export function kitDate(updated, now = new Date()) {
 // The run that is out on this page, across Kits: a promise that ends with it, or null.
 let out = null;
 export const running = () => out;
-// The account of the last good share or load on this page, or null.
+// The account of the last good share, load or list read on this page, or null.
 let known = null;
+export function learn(account) {
+  known = account;
+}
 
 const isText = (value) => typeof value === "string";
 const isAccount = (value) => Number.isInteger(value) && value > 0;
 // Every state a refusal can have (kit_link.py Refused).
 const STATES = ["missing", "sign_in", "account", "not_ours", "changed", "unavailable", "busy", "blocked", "limit", "no_answer", "unsure", "race"];
 
+const isGist = (got) => isText(got?.id) && gistLink(got.link) !== null && got.link.endsWith(`/${got.id}`);
 // Whether `got` is a whole saved Kit with its rows: anything less proves nothing.
-const isKit = (got) => Boolean(got)
-  && isText(got.id) && gistLink(got.link) !== null && got.link.endsWith(`/${got.id}`)
+const isKit = (got) => isGist(got)
   && isAccount(got.account) && isText(got.name) && isText(got.description)
   && (got.revision === null ? got.updated === null : /^[0-9a-f]{40}$/.test(got.revision) && isText(got.updated))
   && Array.isArray(got.rows) && got.rows.every((row) => Number.isInteger(row?.row) && isText(row.name));
 
-// What a route answered: `{ kit }`, `{ deleted: true }`, `{ refused }`, or none of them when the answer
-// is lost. `link`: a gist that was made and is not the Kit's. A 4xx with words and no state is the
+// Whether `got` is a whole page of the list. A name may be "".
+const isList = (got) => isAccount(got.account) && typeof got.more === "boolean" && Number.isInteger(got.unread) && got.unread >= 0
+  && Array.isArray(got.kits) && got.kits.every((row) => isGist(row) && isText(row.name) && isText(row.updated) && typeof row.ours === "boolean");
+// Whether `got` is the gist `id` of `account`, read whole.
+export const isOpened = (got, { id, account }) => isKit(got) && got.id === id && got.account === account && got.revision !== null && isText(got.text);
+
+// What a route answered: `{ kit }`, `{ list }`, `{ deleted: true }`, `{ refused }`, or `{}` when the
+// answer is lost. `link`: a gist that was made and is not the Kit's. A 4xx with words and no state is the
 // server's own refusal of the request, before any gh run.
 function readAnswer(answer) {
   const got = answer && answer.data;
   if (!got) return {};
-  if (answer.ok) return isKit(got) ? { kit: got } : { deleted: answer.status === 200 && got.deleted === true };
+  if (answer.ok) {
+    if (isKit(got)) return { kit: got };
+    if (isList(got)) return { list: got };
+    return answer.status === 200 && got.deleted === true ? { deleted: true } : {};
+  }
   const plain = got.state === undefined && answer.status >= 400 && answer.status < 500;
   if (!isText(got.detail) || !(plain || STATES.includes(got.state))) return {};
   return {
@@ -79,11 +93,29 @@ function readAnswer(answer) {
   };
 }
 
+// Send one request that reaches GitHub, and give what was answered (readAnswer). Only one is out at a
+// time: while there is one, nothing is sent.
+export function reach(post, url, body) {
+  if (out) return Promise.resolve({ refused: { state: "busy", message: BUSY } });
+  out = (async () => {
+    try {
+      return readAnswer(await post(url, body));
+    } catch {
+      return {};
+    }
+  })().finally(() => {
+    out = null;
+  });
+  return out;
+}
+
 // What was saved of the Kit in `session`, and its presses. `show(view)` hears viewOf's view when it
 // may have changed; `ended()` that a run is over: the page then draws the Kit from the saver and asks
-// for its file when it has none. `copy(text)` writes the clipboard. The page calls `changed()` on each
-// change the person makes, the name too.
-export function savedKit({ session, show, ended, post = postJson, copy = (text) => navigator.clipboard.writeText(text) }) {
+// for its file when it has none. `copy(text)` writes the clipboard. `heard(got, id)` gets each answer
+// with a Kit or of a delete, also when this Kit went: `id` is the gist asked for, none for a share.
+// The page calls `changed()` on each change the person makes, the name too.
+export function savedKit({ session, show, ended, post = postJson, copy = (text) => navigator.clipboard.writeText(text), heard = () => {} }) {
+  let expected = known; // the account a new Kit goes to: a later list of another one does not change it
   let saved = null;
   let unsure = false; // an update may be on GitHub that `saved` does not have
   let run = null; // the run that is out: { kind, left }
@@ -108,28 +140,23 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
     note = null;
     copies += 1;
     freeze();
-    const sent = (async () => {
-      try {
-        return await post(url, body);
-      } catch {
-        return null;
-      }
-    })().finally(() => {
-      out = null;
-    });
-    out = sent;
+    const sent = reach(post, url, body);
     tell();
-    const got = readAnswer(await sent);
-    if (gone) return null;
+    const got = await sent;
     try {
-      take(got);
+      if (gone) return null;
+      try {
+        take(got);
+      } finally {
+        run = null;
+        freeze();
+        if (!mine.left) tell();
+        ended();
+      }
+      return mine;
     } finally {
-      run = null;
-      freeze();
-      if (!mine.left) tell();
-      ended();
+      if (got.kit || got.deleted) heard(got, body.id);
     }
-    return mine;
   }
   const keep = ({ rows, ...got }, text) => {
     saved = { id: got.id, link: got.link, account: got.account, name: got.name, description: got.description, updated: got.updated, revision: got.revision, text };
@@ -137,7 +164,7 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
   };
   // Whether `rows` has each row of the attempt.
   const whole = ({ at }, rows) => [...at.values()].every(({ row }) => rows.some((one) => one.row === row));
-  // An answer about the saved gist itself, as it is now.
+  // The answer of an update, about the saved gist itself.
   const ofSaved = (got) => got && got.id === saved.id && got.account === saved.account && got.revision !== null;
   // The row that a write refused is marked on its item.
   const block = ({ at }, { state, row, reason }) => {
@@ -146,7 +173,7 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
   };
   // A read of the saved gist: `take(kit)` when it came whole, else why it did not.
   const read = (kind, take) => send(kind, OPEN, { id: saved.id, account: saved.account }, ({ kit: got, refused }) => {
-    if (ofSaved(got) && isText(got.text)) take(got);
+    if (isOpened(got, saved)) take(got);
     else failed = refused || { state: "no_answer", message: GH_NO_ANSWER };
   });
 
@@ -205,13 +232,22 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
     get unseen() { return unseen; },
     seen() { unseen = false; },
 
+    // The first account that is known after this Kit was started is its own too.
+    expect() { expected ??= known; },
+    // This Kit is the one just read from GitHub (`isOpened`): what was edited here goes.
+    start(got) {
+      keep(got, got.text);
+      known = saved.account;
+      session.adopt({ text: got.text, rows: got.rows, name: got.name });
+    },
+
     // Share link, for a Kit that has no gist.
     async share() {
-      if (!saved && canShareNew(kit)) await create(known);
+      if (!saved && canShareNew(kit)) await create(expected ?? known);
     },
-    // It names the account the last refusal told of, else the Kit's own, else the page's.
+    // It names the account the last refusal told of, else the Kit's own, else the one expected.
     async shareAsNew() {
-      if (canShareNew(kit)) await create((failed?.state === "account" && failed.now) || saved?.account || known);
+      if (canShareNew(kit)) await create((failed?.state === "account" && failed.now) || saved?.account || (expected ?? known));
     },
     // With no known revision this press only reads.
     async update() {
@@ -240,14 +276,9 @@ export function savedKit({ session, show, ended, post = postJson, copy = (text) 
         block(attempt, failed);
       });
     },
-    // Read the gist and start from it: what was edited here goes. A failure changes nothing.
+    // Read the gist and start from it. A failure changes nothing.
     async load() {
-      if (!canLoad(kit)) return;
-      await read("load", (got) => {
-        keep(got, got.text);
-        known = saved.account;
-        session.adopt({ text: got.text, rows: got.rows, name: got.name });
-      });
+      if (canLoad(kit)) await read("load", saver.start);
     },
     // Delete the gist: only after the page's question. True when it is gone; else the Kit stays.
     async remove() {

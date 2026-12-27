@@ -37,7 +37,7 @@ const other = (now) => no('account', ANOTHER, { now });
 // One Kit on `page` with the skills `names` on the disk and in the Kit. `gone`: names that cannot go.
 function make(page, names = ['a'], { disk = new Map(), gone = new Set() } = {}) {
   const texts = new Map(); // a text -> its rows, as the server reads them
-  const it = { asks: [], exports: [], copied: [], views: [], ended: 0, disk, gone, texts, clipboard: null, held: null };
+  const it = { asks: [], exports: [], copied: [], views: [], heard: [], ended: 0, disk, gone, texts, clipboard: null, held: null };
   const item = (name) => ({ id: `s-${name}`, kind: 'skill', name });
   const write = (body) => {
     const kept = (body.keep || []).map((n) => ({ kept: n, data: texts.get(body.base).find((row) => row.row === n) }));
@@ -69,6 +69,7 @@ function make(page, names = ['a'], { disk = new Map(), gone = new Set() } = {}) 
     show: (view) => it.views.push(view),
     ended: () => { it.ended += 1; it.ask(); },
     copy: (text) => { it.copied.push(text); return it.clipboard ? it.clipboard() : Promise.resolve(); },
+    heard: (got, id) => it.heard.push([got, id, it.saver.paused]),
   });
   // As the page asks: when there is no file and something is in.
   it.ask = () => { if (it.session.kit === null && it.session.items.length) it.session.ask(); };
@@ -130,6 +131,7 @@ test('the words are the pinned ones, and the server has the same', () => {
     GH_NO_ANSWER: 'GitHub did not answer.',
     CANNOT_SEND: 'One item cannot be sent. Take it out.',
     DELETE_UNSURE: 'Could not tell whether the Kit was deleted.',
+    BUSY: 'Kitden is busy.',
   };
   for (const [name, said] of Object.entries(words)) {
     assert.equal(W[name], said);
@@ -1015,4 +1017,51 @@ test('a Kit that goes during a run lets its session go', async () => {
   it.session.drop();
   it.session.hold({ project: 'p1', client: 'codex' });
   assert.equal(it.session.addMany([{ id: 's-z', name: 'z' }]), true);
+});
+
+test('each answer with a Kit, or of a delete, is heard once, after it was taken, and no refusal is', async () => {
+  const it = await started(['a']);
+  it.saver.share();
+  await it.reply(other(2));
+  assert.deepEqual(it.heard, []);
+  const kit = it.kit({ text: it.session.kit, name: 'Team' });
+  it.saver.share();
+  await it.reply(ok(kit));
+  assert.deepEqual(it.heard, [[{ kit }, undefined, false]]);
+  await it.add('b');
+  it.saver.update();
+  const next = it.kit({ revision: R2 });
+  await it.reply(ok(next));
+  assert.deepEqual(it.heard.slice(1), [[{ kit: next }, ID, false]]);
+  for (const answer of [null, no('changed', W.KIT_CHANGED_THERE), ok({ deleted: false })]) {
+    it.saver.remove();
+    await it.reply(answer);
+  }
+  assert.equal(it.heard.length, 2);
+  it.saver.remove();
+  await it.reply(ok({ deleted: true }));
+  assert.deepEqual(it.heard.slice(2), [[{ deleted: true }, ID, false]]);
+  // Also when the Kit went meanwhile.
+  const gone = await started(['a']);
+  gone.saver.share();
+  const made = gone.kit();
+  gone.saver.drop();
+  await gone.reply(ok(made));
+  assert.deepEqual([gone.heard, gone.saver.saved], [[[{ kit: made }, undefined, false]], null]);
+});
+
+test('a Kit that was just read is saved with no unsent work, and a new Kit names its account', async () => {
+  const page = await load();
+  const it = make(page);
+  // The text as the export route writes it for this one row.
+  const text = JSON.stringify([['z', { path: 'v1' }]]);
+  it.texts.set(text, [{ row: 1, kind: 'skill', name: 'z', fields: { path: 'v1' } }]);
+  it.saver.start({ ...it.kit({ text, name: 'Theirs', account: 7 }), text });
+  it.ask();
+  await settle();
+  assert.deepEqual([it.saver.saved.id, it.names(), it.session.name, it.can()], [ID, ['z'], 'Theirs', { unsent: false, update: false, fresh: true, load: true }]);
+  assert.deepEqual([it.asks, it.heard], [[], []]);
+  const two = await started(['a'], {}, page);
+  two.saver.share();
+  assert.equal(last(two).body.account, 7);
 });
