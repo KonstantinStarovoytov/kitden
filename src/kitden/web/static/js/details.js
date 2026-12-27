@@ -324,8 +324,8 @@ export function switchNode(on, press, key = null, label = null) {
       if (!node.disabled) node.title = waiting ? "In preview. Press to take it out." : "";
     });
   }
-  node.addEventListener("click", () => {
-    Promise.resolve(key && inTray(key) ? takeOut(key) : press()).catch(reportError);
+  node.addEventListener("click", (event) => {
+    Promise.resolve(key && inTray(key) ? takeOut(key) : press(event)).catch(reportError);
   });
   return node;
 }

@@ -104,14 +104,22 @@ export function writeButton(kit, label, key, className, can, run) {
   return node;
 }
 
-// For a control that changes the Kit's items: asked once at its click, whether the items are the ones that
-// were there when the press on `node` began. A press that began while the saver was `paused` never
-// counts. A click with no start heard counts; a held key's repeats are no clicks. It guards the Kit's
-// items, not the rows: a rescan alone does not move the version.
+// For a control that changes the Kit's items: asked once with its click, whether the items are the ones
+// that were there when the press on `node` began. A press that began while the saver was `paused` never
+// counts. A held key's repeats are no clicks. The mouse and a key pressed together have one start: the
+// first click uses it up, and the other does not count. A click with no press before it counts (a screen
+// reader's). It guards the Kit's items, not the rows: a rescan alone does not move the version.
 export function samePress(node, { session, saver }) {
+  let keyed = false; // Enter or Space went down, and its click has not come
   const startedAt = atPressStart(node, () => (saver.paused ? null : session.version));
+  node.addEventListener("keydown", ({ key, repeat }) => { if (["Enter", " "].includes(key) && !repeat) keyed = true; });
   pressesOnce(node);
-  return () => [undefined, session.version].includes(startedAt());
+  return ({ detail }) => { // 0 for a key or a screen reader
+    const began = startedAt();
+    const bare = !detail && !keyed;
+    if (!detail) keyed = false;
+    return began === undefined ? bare : began === session.version;
+  };
 }
 
 // A link to GitHub in a new tab.
@@ -301,7 +309,7 @@ function mirrorRow({ key, id, kind, name, why, gone, held, local }, on, { kit, p
   target.setAttribute("aria-label", `Add ${name} to Kit`);
   target.append(icon("plus", 15, "mirror-plus"));
   const same = samePress(target, kit);
-  target.addEventListener("click", () => { if (same()) press(); });
+  target.addEventListener("click", (event) => { if (same(event)) press(); });
   const words = el("button", "kit-row-words");
   words.type = "button";
   words.dataset.focus = `kits:more:${key}`;
@@ -325,8 +333,8 @@ function mirrorRow({ key, id, kind, name, why, gone, held, local }, on, { kit, p
   const before = isKept(id) ? heading : held && note;
   target.setAttribute("aria-describedby", before ? `${named(before)} ${named(text)}` : named(text));
   const label = isKept(id) ? USE_LOCAL : CHOOSE_COPY;
-  const choose = button(label, () => {
-    if (isKept(id) && !sameLocal()) return;
+  const choose = button(label, (event) => {
+    if (isKept(id) && !sameLocal(event)) return;
     choose.focus({ preventScroll: true }); // as the words
     pick();
   }, "btn ghost small kit-row-choose");
@@ -459,8 +467,8 @@ function footNodes(kit, all) {
 
   const line = el("p", "muted kit-room-line");
   line.setAttribute("aria-live", "polite");
-  const files = switchNode(false, () => {
-    if (!same() || saver.paused) return;
+  const files = switchNode(false, (event) => {
+    if (!same(event) || saver.paused) return;
     session.setFiles(!session.files);
     askAgain(kit);
   }, null, INCLUDE_FILES);
@@ -625,7 +633,7 @@ function bodyNodes(kit) {
     const heading = el("h2", null, group.label);
     head.append(heading);
     if (group.rows.some((row) => row.bulk)) {
-      const press = rowButton(group.label, () => (same() ? many(group.rows) : undefined));
+      const press = rowButton(group.label, (event) => (same(event) ? many(group.rows) : undefined));
       const same = samePress(press, kit);
       press.dataset.focus = `kits:group:${group.id}`;
       names.push(() => {
@@ -649,8 +657,8 @@ function bodyNodes(kit) {
   // Clear selection takes every pick out, also one no bulk press adds. Kept items stay.
   const picks = () => [...shown].filter((id) => !isKept(id)).length;
   const clears = () => picks() > 0 && allIn(every);
-  const all = button("", () => {
-    if (!same() || kit.saver.paused) return undefined;
+  const all = button("", (event) => {
+    if (!same(event) || kit.saver.paused) return undefined;
     if (!clears()) return many(every);
     session.clear();
     return askAgain(kit);
