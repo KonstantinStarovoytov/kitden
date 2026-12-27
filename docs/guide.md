@@ -385,7 +385,7 @@ see what they already have. It can also carry your own skills as text files. The
 makes one from the skills and plugins of one project and one client; servers cannot be shared
 from the page yet. Open **Kits**, then choose a project and a client.
 
-- **From your skills** has a card for each kind of work. Its number is the skills eligible for
+- **Start a Kit** has a card for each kind of work. Its number is the skills eligible for
   group selection. A card starts a Kit with those skills in it. **New Kit** starts an empty one,
   and so does a card with more than 50 skills, the most items a Kit holds.
 - On the left are the client's plugins and skills, on the right the Kit. A row's plus puts the
@@ -421,7 +421,10 @@ from the page yet. Open **Kits**, then choose a project and a client.
 - **Kits** holds one Kit at a time. It stays when you go to another page of Kitden. Another
   project, client or card asks before it clears changes you have not shared; a shared Kit with none
   goes at once. A shared Kit you leave (for a new Kit, another card, client or project, by **Clear**,
-  or by a reload) stays on GitHub. Kitden cannot update or delete it after that yet.
+  or by a reload) stays on GitHub.
+- **Your Kits** has the Kits you shared. **Show** reads them from GitHub with your `gh`. A card opens
+  one to update or delete it, on any computer where `gh` is signed in to the same account.
+  **On GitHub** marks a gist that Kitden may not change; its card opens it there. Not in the demo.
 - **Share link** puts the file in a secret gist in your own GitHub account, with your GitHub CLI
   (`gh`), and copies its address. The Kit's name goes too, as the gist's description. Anyone with
   the link can read both. Kitden checks them for secrets again first; that check is a guess. Not
@@ -437,9 +440,10 @@ from the page yet. Open **Kits**, then choose a project and a client.
 - **Shared copy** holds the items that go in the file as they were shared, not as they are on this
   computer. When yours differs and is the only copy of the skill here, **Use local** takes yours,
   with its files; **Update** sends it. Before **Update**, the plus on the shared item brings it back.
-- When `gh` is not signed in or cannot make gists, **Copy sign-in command** copies the command to
-  run in your terminal. It gives the GitHub CLI wider access to your account than gists, and the
-  CLI stores that sign-in. Without `gh` the page links to its site.
+- When `gh` is not signed in or cannot make gists, **Show** and **Share link** say so, and **Copy
+  sign-in command** copies the command to run in your terminal. It gives the GitHub CLI wider
+  access to your account than gists, and the CLI stores that sign-in. Without `gh` the page links
+  to its site.
 
 [docs/kitden-kit.json](kitden-kit.json) is a sample Kit with one skill, one plugin and one
 server.

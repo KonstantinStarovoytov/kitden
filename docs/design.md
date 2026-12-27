@@ -269,12 +269,20 @@ Keep the existing motion, keyboard focus, and reduced-motion support. Text is In
 Details, `kits-opened.js` a Kit that someone sent.
 
 The shelf is a grid of cards (190 px wide or more, 68 px high): a 36 px tile with the kind's icon,
-its name and its count. **New Kit** is a dashed card. The Kit in work stands first, over **From
-your skills**: a new one with its number of items, a shared one with its date, or "Changes not
-sent". A shared Kit keeps its card with no items too. While the items are read, three empty places of a card's size stand there. Two more
-dashed cards, **Open a Kit…** and **Open a Kit link…**, stand in a grid of their own under them,
-with no heading, and wait for no read; the demo has no link card. Under 520 px the cards stand in
-one column. On the shelf the client pill stands at the right of the title.
+its name and its count. **New Kit** is a dashed card. The Kit in work stands first: a new one with
+its number of items, a shared one with its date, or "Changes not sent". A shared Kit keeps its card
+with no items too. Then come **Your Kits** and **Start a Kit**. While the items are read, three
+empty places of a card's size stand there. Two more dashed cards, **Open a Kit…** and **Open a Kit
+link…**, stand in a grid of their own under them, with no heading, and wait for no read; the demo
+has no link card. Under 520 px the cards stand in one column. On the shelf the client pill stands at
+the right of the title.
+
+**Your Kits** has a quiet **Show** by its heading, **Refresh** once the list was read, and nothing
+under it before that. Then all the shared Kits have cards, newest first, with no fold: the name, cut
+and whole on hover, over the date, or over "On GitHub" for a gist that Kitden may not change. The Kit
+in work is not among them. **Load more** stands under the cards while there may be more. Why a read
+failed stands under the heading, with its button and **Details**, and the cards stay. While a read is
+out the section takes no press and is dim. The demo has no **Your Kits**.
 
 The builder is the Library comparison's mirror (below), at most 720 px wide: the client's items on
 the left under **Plugins**, each kind of work and **Other**, the Kit on the right with a stack that

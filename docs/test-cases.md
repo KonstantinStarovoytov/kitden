@@ -1801,10 +1801,10 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-243 cases with a test · 1 with no test yet.
+248 cases with a test · 1 with no test yet.
 
 <details>
-<summary><b>The shelf</b> · 6</summary>
+<summary><b>The shelf</b> · 11</summary>
 
 <details>
 <summary>K1. The shelf lists each kind of work with its count</summary>
@@ -1815,7 +1815,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Setup: the medium sample with frontend-design, a11y-check, ui-review, design-tokens, pr-review, test-plan, webapp-testing, write-docs and changelog in ~/.claude/skills. Open Kits in atlas | **From your skills** with **UI & design**, 4 skills, and **New Kit**; the client pill holds Claude Code (pressed), Codex and Cursor |
+| 1 | Setup: the medium sample with frontend-design, a11y-check, ui-review, design-tokens, pr-review, test-plan, webapp-testing, write-docs and changelog in ~/.claude/skills. Open Kits in atlas | **Start a Kit** with **UI & design**, 4 skills, and **New Kit**; the client pill holds Claude Code (pressed), Codex and Cursor |
 | 2 | Click **Codex** | Codex is pressed; no UI & design card, **New Kit** stays; no question |
 
 </details>
@@ -1840,7 +1840,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | Load the page at Kits in atlas while the list of projects is held back | **From your skills** over three empty places; no "Choose a project." |
+| 1 | Load the page at Kits in atlas while the list of projects is held back | **Start a Kit** over three empty places; no "Choose a project." |
 | 2 | Let the list of projects through | The cards show, no empty place is left |
 
 </details>
@@ -1881,6 +1881,80 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup as K1, with no plugin and one skill whose name another source has too | Only **New Kit** and **Open a Kit…**; no "No plugins or skills here." |
 | 2 | Click **New Kit** and the skill's plus | The row says why no group press takes it; the Kit counts 1 |
 | 3 | Take it out, click **Kits** over the title, take the skill away and click **Rescan** | "No plugins or skills here." and only **Open a Kit…** |
+
+</details>
+<details>
+<summary>K264. A Kit shared before opens from Your Kits</summary>
+
+**Why:** a Kit shared on another day could not be changed or taken back<br>
+**Test:** `test_kits_page.py::test_a_kit_shared_before_opens_from_your_kits`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: sandbox A and a fake GitHub with a Kit shared in another tab. Open Kits in website | **Your Kits** has only **Show**; no `gh` runs |
+| 2 | **Show** | A card **Kitden Kit**; the button says **Refresh** and has the focus; `gh` ran twice: who, list |
+| 3 | Enter on the card | The builder with the item, the focus on the way back, **Update** off |
+| 4 | Name it Team Kit, **Update** | "Updated"; the same gist has the new name |
+| 5 | **Kits** over the title | The Kit in work first, and no card of it in **Your Kits**; no "Nothing shared yet." |
+| 6 | Click **Codex** | The Kit in work goes; **Team Kit** is in **Your Kits** |
+| 7 | **Claude Code**, the card, **…**, **Delete…**, **Delete** | "Nothing shared yet."; the gist is gone; the list was read once in all |
+
+</details>
+<details>
+<summary>K265. Your Kits says why it could not be read</summary>
+
+**Why:** a sign-in that may not see gists would look like no Kits<br>
+**Test:** `test_kits_page.py::test_your_kits_says_why_it_could_not_be_read`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup as K264, with a sign-in that has no gist scope. **Show** | "The GitHub CLI cannot make gists yet.", never "Nothing shared yet."; the button still says **Show** |
+| 2 | **Copy sign-in command** | The command is copied; it shows only once **Details** are open |
+| 3 | Give the scope back, **Show** | The card; the words are gone |
+| 4 | **Refresh** while GitHub fails | "GitHub did not answer."; the card stays |
+
+</details>
+<details>
+<summary>K266. A new Kit goes to the account Your Kits showed</summary>
+
+**Why:** a Kit would go to an account the person did not see<br>
+**Test:** `test_kits_page.py::test_a_new_kit_goes_to_the_account_your_kits_showed`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: sandbox A and a fake GitHub with no gist. **Show** | "Nothing shared yet." |
+| 2 | Sign `gh` in to another account. **New Kit**, add review, **Share link** | "Another GitHub account is signed in. A new Kit will use it."; no gist is made |
+| 3 | **Share as new** | "Link copied"; the gist is the other account's |
+
+</details>
+<details>
+<summary>K267. Load more after another sign-in keeps the cards</summary>
+
+**Why:** the Kits of two accounts would stand in one list<br>
+**Test:** `test_kits_page.py::test_load_more_after_another_sign_in_keeps_the_cards`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: 101 shared Kits. **Show**, open the newest and delete it | 99 cards and **Load more** |
+| 2 | Sign `gh` in to another account. **Load more** | "Another GitHub account is signed in."; the 99 cards and **Load more** stay; no "Nothing shared yet." |
+| 3 | **New Kit**, add review, **Share link** | "Another GitHub account is signed in. A new Kit will use it."; no gist is made |
+
+</details>
+<details>
+<summary>K268. Your Kits in a narrow window</summary>
+
+**Why:** a long name could widen the page, or be read as markup<br>
+**Test:** `test_kits_page.py::test_your_kits_in_a_narrow_window`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup, 390 px wide: 101 gists, the newest a Kit with a name of 60 letters, then a public one with markup and 70 letters, 98 with no Kit, and the oldest a Kit. **Show** | Two cards in one column; the markup is text over "On GitHub", whole on hover; nothing scrolls sideways |
+| 2 | **Load more** | The oldest Kit shows; **Load more** is gone; the focus is on **Refresh** |
 
 </details>
 
@@ -5088,7 +5162,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 <details>
 <summary><b>No test yet</b> · 1</summary>
 
-- **Share link**, **Update** and **Delete…** on the real GitHub: by hand H10
+- **Share link**, **Your Kits**, **Update** and **Delete…** on the real GitHub: by hand H10
 
 </details>
 
@@ -7412,11 +7486,12 @@ the Kitden gateway; the page on port 47800.
 | 6 | Once the access token has ended (`expires_at` in the Keychain item `slack/sign-in`), start a new Codex session and call a slack tool | The call works; the item holds new tokens |
 | 7 | Undo both from **Changes** | slack is direct again |
 
-### H10. Share, update and delete a Kit on GitHub
+### H10. Share, list, update and delete a Kit on GitHub
 
 **Why:** the tests use a stand-in for GitHub; the real one must keep the link and lose the gist.<br>
 **Needs:** `gh`, signed in to your own GitHub account; a project with a public skill or one of your
-own that holds nothing private. This case has never been done.
+own that holds nothing private. The owner's yes before each run: it writes to a real account. This
+case has never been done.
 
 | # | Step | Expect |
 |---|---|---|
@@ -7424,4 +7499,9 @@ own that holds nothing private. This case has never been done.
 | 2 | Open the link in a private window, signed out of GitHub | The Kit's file and its name |
 | 3 | Add another skill or change the name, and click **Update** | "Updated" |
 | 4 | Click **Copy link** and open it in the private window; reload after a while if it shows the old text | The same address, with the new Kit |
-| 5 | **…** by **Copy link**, **Delete…**, then **Delete** | "Deleted"; the gist is gone from your gists on GitHub |
+| 5 | Reload the page and open **Kits** | **Your Kits** has only **Show** |
+| 6 | Click **Show** | A card with the Kit's name and today's date |
+| 7 | Click the card | The builder with the Kit's items |
+| 8 | Change the name and click **Update** | "Updated"; **Copy link** gives the same link |
+| 9 | **…** by **Copy link**, **Delete…**, then **Delete** | "Deleted"; the gist is gone from your gists on GitHub |
+| 10 | Look at **Your Kits**, then click **Refresh** | The card is not there, before and after |

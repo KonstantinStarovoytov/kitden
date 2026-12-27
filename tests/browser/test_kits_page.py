@@ -158,7 +158,7 @@ def test_the_shelf_lists_kinds_with_counts(page, demo):
     card = open_kits(page)
     expect(card).to_have_text("UI & design4 skills")
     expect(key(page, "kits:new")).to_have_text("New Kit")
-    expect(page.get_by_role("heading", name="From your skills")).to_be_visible()
+    expect(page.get_by_role("heading", name="Start a Kit")).to_be_visible()
     clients = page.locator("#main").get_by_role("group", name="Client")
     expect(clients.get_by_role("button")).to_have_text(["Claude Code", "Codex", "Cursor"])
     expect(key(page, "kits:client")).to_have_text("Claude Code")
@@ -186,7 +186,7 @@ def test_a_direct_load_shows_empty_places_until_the_cards_come(page, demo):
     page.reload()
     places = page.locator("#main .kit-shelf .sk")
     expect(places).to_have_count(3)
-    expect(page.get_by_role("heading", name="From your skills")).to_be_visible()
+    expect(page.get_by_role("heading", name="Start a Kit")).to_be_visible()
     expect(page.locator("#main")).not_to_contain_text("Choose a project.")
     page.route("**/api/projects", lambda route: route.continue_())
     for route in held:
@@ -2575,6 +2575,172 @@ def test_a_shared_kit_is_deleted_only_after_a_question(browser, linker):
         expect(key(page, "kits:new")).to_be_focused()
         expect(key(page, "kits:resume")).to_have_count(0)
         assert github.gists == {} and page.refused == []
+
+
+def mine(page, name: str):
+    return page.locator("#main .kits-mine .kit-card").filter(has_text=name)
+
+
+def show_mine(page):
+    """Show, or Refresh."""
+    return key(page, "kits:mine:read")
+
+
+def test_a_kit_shared_before_opens_from_your_kits(browser, linker):
+    """Show, a card, Update, Delete, in a page that never saw the share."""
+    github = linker.github
+    with clipboard_tab(browser, linker.url) as page:
+        shared(page, "review")
+    with clipboard_tab(browser, linker.url) as page:
+        github.forget_runs()
+        open_site(page)
+        expect(show_mine(page)).to_have_text("Show")
+        assert github.names == []
+        press(page, show_mine(page))
+        expect(mine(page, "Kitden Kit")).to_be_visible()
+        expect(show_mine(page)).to_have_text("Refresh")
+        expect(show_mine(page)).to_be_focused()
+        assert github.names == ["who", "list"]
+        press(page, mine(page, "Kitden Kit"))
+        expect(key(page, "kits:back")).to_be_focused()
+        expect(room(page)).to_have_text("1 of 1 included")
+        expect(update(page)).to_be_disabled()
+        key(page, "kits:name").fill("Team Kit")
+        update(page).click()
+        expect(room(page)).to_have_text("1 of 1 included · Updated")
+        assert only_gist(github)["description"] == "Kitden Kit: Team Kit"
+        # The Kit in work is not said twice.
+        key(page, "kits:back").click()
+        expect(key(page, "kits:resume")).to_contain_text("Team Kit")
+        expect(mine(page, "Team Kit")).to_have_count(0)
+        expect(page.get_by_text("Nothing shared yet.")).to_have_count(0)
+        # It goes with another client, and is in the list by its new name.
+        client(page, "Codex").click()
+        expect(key(page, "kits:resume")).to_have_count(0)
+        expect(mine(page, "Team Kit")).to_be_visible()
+        client(page, "Claude Code").click()
+        mine(page, "Team Kit").click()
+        expect(room(page)).to_have_text("1 of 1 included")
+        key(page, "kits:more").click()
+        page.get_by_role("option", name="Delete…", exact=True).click()
+        question(page).get_by_role("button", name="Delete", exact=True).click()
+        expect(page.get_by_text("Nothing shared yet.")).to_be_visible()
+        assert github.gists == {} and github.names.count("list") == 1 and page.refused == []
+
+
+def test_your_kits_says_why_it_could_not_be_read(browser, linker):
+    github = linker.github
+    command = "gh auth refresh -h github.com -s gist"
+    with clipboard_tab(browser, linker.url) as page:
+        github.add(description="Kitden Kit: Team Kit")
+        github.scopes("repo")
+        open_site(page)
+        main = page.locator("#main")
+        said_here = main.locator(".kits-mine [role=alert]")
+        press(page, show_mine(page))
+        expect(said_here).to_have_text("The GitHub CLI cannot make gists yet.")
+        expect(main).not_to_contain_text("Nothing shared yet.")
+        expect(show_mine(page)).to_have_text("Show")
+        expect(show_mine(page)).to_be_focused()
+        behind = main.locator(".kits-mine .mono", has_text=command)
+        expect(behind).to_be_hidden()
+        press(page, key(page, "kits:mine:command"))
+        expect(said_here).to_contain_text("Run this in your terminal, then try again.")
+        expect(key(page, "kits:mine:command")).to_be_focused()
+        assert page.copied() == command
+        expect(behind).to_be_hidden()
+        key(page, "kits:mine:details").click()
+        expect(behind).to_be_visible()
+        github.scopes("gist, repo")
+        show_mine(page).click()
+        expect(mine(page, "Team Kit")).to_be_visible()
+        expect(said_here).to_have_count(0)
+        github.fail("list", err="boom")
+        show_mine(page).click()
+        expect(said_here).to_have_text("GitHub did not answer.")
+        expect(mine(page, "Team Kit")).to_be_visible()
+
+
+def test_a_new_kit_goes_to_the_account_your_kits_showed(browser, linker):
+    github = linker.github
+    with clipboard_tab(browser, linker.url) as page:
+        open_site(page)
+        show_mine(page).click()
+        expect(page.get_by_text("Nothing shared yet.")).to_be_visible()
+        github.switch(2002, "other")
+        key(page, "kits:new").click()
+        add(page, "review").click()
+        expect(room(page)).to_have_text("1 of 1 included")
+        share(page).click()
+        expect(said(page)).to_have_text(OTHER_ACCOUNT)
+        assert github.gists == {} and "create" not in github.names
+        act(page, "Share as new").click()
+        expect(said(page)).to_have_text("Link copied")
+        assert only_gist(github)["owner"] == 2002
+
+
+def test_load_more_after_another_sign_in_keeps_the_cards(browser, linker):
+    github = linker.github
+    cards = "#main .kits-mine .kit-card"
+    more = "kits:mine:more"
+    with clipboard_tab(browser, linker.url) as page:
+        shared(page, "review")
+        kit = newest(only_gist(github))
+        for n in range(99):
+            github.add(description=f"Kitden Kit: Kit {n}")
+        github.add(text=kit, description="Kitden Kit: Newest")
+        page.reload()
+        open_site(page)
+        show_mine(page).click()
+        expect(page.locator(cards)).to_have_count(100)
+        mine(page, "Newest").click()
+        expect(room(page)).to_have_text("1 of 1 included")
+        key(page, "kits:more").click()
+        page.get_by_role("option", name="Delete…", exact=True).click()
+        question(page).get_by_role("button", name="Delete", exact=True).click()
+        expect(page.locator(cards)).to_have_count(99)
+        github.switch(2002, "other")
+        press(page, key(page, more))
+        alert = page.locator("#main .kits-mine [role=alert]")
+        expect(alert).to_have_text("Another GitHub account is signed in.")
+        expect(page.locator(cards)).to_have_count(99)
+        expect(key(page, more)).to_be_focused()
+        expect(page.get_by_text("Nothing shared yet.")).to_have_count(0)
+        key(page, "kits:new").click()
+        add(page, "review").click()
+        expect(room(page)).to_have_text("1 of 1 included")
+        github.forget_runs()
+        share(page).click()
+        expect(said(page)).to_have_text(OTHER_ACCOUNT)
+        assert "create" not in github.names
+
+
+def test_your_kits_in_a_narrow_window(browser, linker):
+    github = linker.github
+    with clipboard_tab(browser, linker.url) as page:
+        page.set_viewport_size({"width": 390, "height": 844})
+        github.add(description="Kitden Kit: Last")
+        for _ in range(98):
+            github.add(kit=False)
+        markup = "<b>" + "W" * 70
+        github.add(public=True, description=markup)
+        github.add(description="Kitden Kit: " + "W" * 60)
+        open_site(page)
+        press(page, show_mine(page))
+        foreign = mine(page, "On GitHub")
+        expect(foreign).to_contain_text("<b>W")
+        expect(foreign).to_have_attribute("title", markup)
+        fits(page)
+        cards = page.locator("#main .kits-mine .kit-card")
+        expect(cards).to_have_count(2)
+        assert len({cards.nth(n).bounding_box()["x"] for n in range(2)}) == 1
+        more = key(page, "kits:mine:more")
+        press(page, more)
+        expect(mine(page, "Last")).to_be_visible()
+        expect(more).to_have_count(0)
+        expect(show_mine(page)).to_be_focused()
+        fits(page)
+        assert github.names == ["who", "list"] * 2 and page.refused == []
 
 
 def test_each_way_out_is_pressed_once(browser, linker):

@@ -7,6 +7,8 @@ const motion = { matches: false, addEventListener() {} };
 globalThis.matchMedia = () => motion;
 globalThis.getComputedStyle = () => ({ getPropertyValue: () => '' });
 globalThis.ResizeObserver = class { observe() {} };
+// The key of each node that took the focus.
+const focuses = [];
 // Just enough of a document for el() and icon().
 function node(tag) {
   const made = {
@@ -32,7 +34,7 @@ function node(tag) {
       made.listeners[type] = before ? (event) => { before(event); return listener(event); } : listener;
     },
     contains: () => false,
-    focus() {},
+    focus() { focuses.push(made.dataset.focus); },
     matches: () => true,
     replaceWith() {},
     scrollIntoView() {},
@@ -56,8 +58,8 @@ globalThis.document = {
 
 const { data, hashFor, parseHash, readStarts, reload, render, setRenderer, state } = await import('../../src/kitden/web/static/js/store.js');
 const { stackCue, stackMark } = await import('../../src/kitden/web/static/js/kit-stack.js');
-const { cardNote, renderKits } = await import('../../src/kitden/web/static/js/kits-page.js');
-const { kitDate } = await import('../../src/kitden/web/static/js/kit-saved.js');
+const { cardNote, leaveKits, renderKits } = await import('../../src/kitden/web/static/js/kits-page.js');
+const { hasUnsent, kitDate } = await import('../../src/kitden/web/static/js/kit-saved.js');
 const { showView, updateBuilder } = await import('../../src/kitden/web/static/js/kits-builder.js');
 const { startPresses } = await import('../../src/kitden/web/static/js/press.js');
 // The page's own listeners for a press of the mouse (press.js), by event.
@@ -1206,4 +1208,459 @@ test('the page puts a gist in as text and an address only, and offers no link in
   assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML/.test(builder));
   assert.match(builder, /link\.hidden = [^;]*data\.demo/);
   assert.match(builder, /open\.href = gistLink\(/);
+});
+
+// Your Kits ----------------------------------------------------------------------------------------
+
+const [MINE, OPEN] = ['/api/kits/mine', '/api/kits/mine/open'];
+const NO_ANSWER = 'GitHub did not answer.';
+const [IDA, IDB, IDC] = ['a', 'b', 'c'].map((letter) => letter.repeat(20));
+const gistOf = (id) => `https://gist.github.com/someone/${id}`;
+const rowOf = (id, name, updated, more = {}) => ({ id, link: gistOf(id), name, updated, ours: true, ...more });
+const [ROWA, ROWB] = [rowOf(IDA, 'Alpha', '2026-12-25T10:00:00Z'), rowOf(IDB, 'Beta', '2026-12-24T10:00:00Z')];
+// The gist of a row, read whole.
+const wholeOf = ({ id, link, name, updated }) => ({
+  id, link, account: 1, name, description: name ? `Kitden Kit: ${name}` : 'Kitden Kit', updated, revision: '1'.repeat(40), rows: [lintRow], text: 'FILE',
+});
+const exported = { kit: 'FILE', shared: [], packed: [], excluded: [], kept: [{ ...lintRow, at: 1 }], package: true };
+
+// The shelf of `it`'s page, not in the demo, with `kits` as the answer to the list.
+async function onShelf(t, it, kits = [ROWA, ROWB], more = {}) {
+  const { demo } = data;
+  data.demo = false;
+  t.after(() => { data.demo = demo; });
+  it.lists = (rows, facts = {}) => { it.answers[MINE] = { account: 1, kits: rows, more: false, unread: 0, ...facts }; };
+  it.lists(kits, more);
+  it.posts = (path) => it.sent.filter(([to]) => to === path).map(([, body]) => body);
+  it.go = async (key, detail) => {
+    await it.press(key, detail);
+    await it.settle();
+    await it.settle();
+  };
+  // Hold the answer of `path`; the call gives it.
+  it.hold = (path) => {
+    let give;
+    it.answers[path] = new Promise((resolve) => { give = resolve; });
+    return async (answer) => {
+      give(answer);
+      await it.settle();
+      await it.settle();
+      await it.settle();
+    };
+  };
+  it.cards = () => {
+    const box = it.part((part) => part.className === 'kits-mine');
+    const all = (part) => [part, ...(part.children || []).flatMap(all)];
+    return box ? all(box).filter((part) => part.className === 'kit-card') : null;
+  };
+  it.words = (card) => card.children[1].children.map((part) => part.textContent);
+  it.names = () => it.cards().map((card) => it.words(card)[0]);
+  it.has = (words) => it.text().includes(words);
+  it.off = (key) => it.find(key).attributes['aria-disabled'] === 'true';
+  it.alerts = () => Boolean(it.part((part) => part.attributes?.role === 'alert'));
+  await it.press('kits:back');
+  render();
+  return it;
+}
+// Another name typed in the title, and the file with it.
+async function rename(it, name) {
+  it.kit.session.setName(name);
+  it.kit.quiet.touch();
+  await fileThere(it);
+}
+const mineKit = async (t, ...list) => onShelf(t, await keptKit(t, []), ...list);
+const card = (id) => `kits:mine:${id}`;
+const SHOW = 'kits:mine:read';
+
+// Must be the first test here: no list was read yet.
+test('Your Kits asks nothing until Show, and is not there in the demo', async (t) => {
+  const it = await mineKit(t);
+  for (const words of ['Your Kits', 'Show', 'Start a Kit']) assert.ok(it.has(words), words);
+  assert.deepEqual([it.has('Nothing shared yet.'), it.has('From your skills'), it.cards()], [false, false, []]);
+  readStarts();
+  await it.read(['lint', 'tidy']);
+  render();
+  Object.assign(state, { project: 'p2' });
+  await it.read(['lint']);
+  render();
+  Object.assign(state, { project: 'p1' });
+  await it.read(['lint', 'tidy']);
+  render();
+  assert.deepEqual([it.posts(MINE), it.has('Show')], [[], true]);
+  for (const demo of [true, null]) {
+    data.demo = demo;
+    render();
+    assert.deepEqual([it.has('Your Kits'), it.cards()], [false, null], String(demo));
+  }
+  data.demo = false;
+  Object.assign(state, { project: '' });
+  render();
+  assert.equal(it.has('Your Kits'), false);
+  Object.assign(state, { project: 'p1' });
+  render();
+  await it.go(SHOW);
+  assert.deepEqual([it.posts(MINE), it.has('Show'), it.has('Refresh'), it.names()], [[{ page: 1 }], false, true, ['Alpha', 'Beta']]);
+});
+
+test('the cards: a name and a date, or On GitHub', async (t) => {
+  const foreign = [rowOf(IDC, '<b>x</b>\nmore', '2020-12-22T10:00:00Z', { ours: false }), rowOf('d'.repeat(20), '', '2020-12-21T10:00:00Z', { ours: false })];
+  const it = await mineKit(t, [rowOf(IDA, 'Team Kit', '2026-12-25T10:00:00Z'), rowOf(IDB, '', '2026-12-24T10:00:00Z'), ...foreign]);
+  await it.go(SHOW);
+  assert.deepEqual(it.cards().map(it.words), [
+    ['Team Kit', kitDate('2026-12-25T10:00:00Z')], ['Kitden Kit', kitDate('2026-12-24T10:00:00Z')], ['<b>x</b>\nmore', 'On GitHub'], ['Kitden Kit', 'On GitHub'],
+  ]);
+  assert.deepEqual(it.cards().map(({ title }) => title), ['Team Kit', 'Kitden Kit', '<b>x</b>\nmore', 'Kitden Kit']);
+  const asked = [];
+  const real = globalThis.window;
+  globalThis.window = { open: (...args) => { asked.push(args); } };
+  t.after(() => { globalThis.window = real; });
+  const { length } = it.sent;
+  await it.go(card(IDC));
+  await it.go(card(IDC), 2); // the second click of a double click
+  assert.deepEqual([asked, it.sent.length], [[[gistOf(IDC), '_blank', 'noopener,noreferrer']], length]);
+});
+
+test('Nothing shared yet. shows only for a whole, empty list', async (t) => {
+  const it = await mineKit(t);
+  const none = async (kits, facts) => {
+    it.lists(kits, facts);
+    await it.go(SHOW);
+    return it.has('Nothing shared yet.');
+  };
+  assert.equal(await none([]), true);
+  assert.deepEqual([await none([], { more: true }), it.has('Load more')], [false, true]);
+  // The last page has none too.
+  it.lists([]);
+  await it.go('kits:mine:more');
+  assert.deepEqual([it.posts(MINE).at(-1), it.has('Nothing shared yet.'), it.has('Load more')], [{ page: 2, account: 1 }, true, false]);
+  assert.deepEqual([await none([], { unread: 1 }), it.has('1 Kit could not be read.')], [false, true]);
+  assert.deepEqual([await none([], { unread: 2 }), it.has('2 Kits could not be read.')], [false, true]);
+  assert.equal(await none([]), true);
+  it.answers[MINE] = { refused: 502, detail: NO_ANSWER, state: 'no_answer' };
+  await it.go(SHOW);
+  assert.deepEqual([it.has('Nothing shared yet.'), it.has(NO_ANSWER), it.alerts()], [false, true, true]);
+  // Only the Kit in work.
+  assert.equal(await none([ROWA]), false);
+  Object.assign(it.answers, { [OPEN]: wholeOf(ROWA), '/api/kits/export': exported });
+  await it.go(card(IDA));
+  await fileThere(it);
+  await it.press('kits:back');
+  assert.deepEqual([it.names(), it.has('Nothing shared yet.')], [[], false]);
+});
+
+test('a refused list keeps the cards, says why, and gives the sign-in command', async (t) => {
+  const it = await mineKit(t, [ROWA], { more: true });
+  await it.go(SHOW);
+  const other = 'Another GitHub account is signed in.';
+  it.answers[MINE] = { refused: 409, detail: other, state: 'account', now: 2 };
+  await it.go('kits:mine:more');
+  assert.deepEqual([it.names(), it.has(other), it.shown('kits:mine:more'), it.shown('kits:mine:command')], [['Alpha'], true, true, false]);
+  // A card of the account from before is refused too.
+  const longer = `${other} A new Kit will use it.`;
+  it.answers[OPEN] = { refused: 409, detail: longer, state: 'account', now: 2 };
+  await it.go(card(IDA));
+  assert.deepEqual([it.names(), it.has(longer), it.find('kits:back')], [['Alpha'], true, undefined]);
+  it.answers[MINE] = { refused: 409, detail: 'The GitHub CLI cannot make gists yet.', state: 'sign_in', help: 'gh auth refresh -h github.com -s gist' };
+  await it.go(SHOW);
+  const details = () => it.part((part) => part.tag === 'details');
+  assert.deepEqual([it.has(other), it.has('Copy sign-in command'), it.has('gh auth refresh -h github.com -s gist'), Boolean(details().open)], [false, true, true, false]);
+  // There is no clipboard here: Details open, and stay so over a draw.
+  await it.go('kits:mine:command');
+  assert.deepEqual([it.has('The GitHub CLI cannot make gists yet. Could not copy'), details().open], [true, true]);
+  render();
+  assert.equal(details().open, true);
+  it.answers[MINE] = { refused: 409, detail: 'This needs the GitHub CLI (gh).', state: 'missing', help: 'https://cli.github.com' };
+  await it.go(SHOW);
+  assert.deepEqual([it.find('kits:mine:gh').href, it.shown('kits:mine:command'), details()], ['https://cli.github.com', false, undefined]);
+  it.lists([ROWB], { account: 2 });
+  await it.go(SHOW);
+  assert.deepEqual([it.posts(MINE).at(-1), it.names(), it.alerts()], [{ page: 1 }, ['Beta'], false]);
+});
+
+test('a held key asks once, and nothing here takes a press while a read is out', async (t) => {
+  const it = await mineKit(t, [ROWA], { more: true });
+  await it.go(SHOW);
+  const count = () => it.posts(MINE).length + it.posts(OPEN).length;
+  for (const key of [SHOW, 'kits:mine:more', card(IDA)]) assert.equal(keyDown(it, key, 'Enter', true), false, key);
+  const answer = it.hold(MINE);
+  const before = count();
+  await it.press(SHOW);
+  const read = it.find(SHOW);
+  assert.deepEqual([read.classList.contains('busy'), read.attributes['aria-busy']], [true, 'true']);
+  for (const key of [SHOW, 'kits:mine:more', card(IDA)]) {
+    assert.equal(it.off(key), true, key);
+    await it.press(key);
+  }
+  assert.equal(count(), before + 1);
+  await answer({ account: 1, kits: [ROWA], more: true, unread: 0 });
+  assert.deepEqual([it.off(SHOW), it.off(card(IDA)), it.find(SHOW).classList.contains('busy')], [false, false, false]);
+});
+
+test('the list takes its place once the mouse is up', async (t) => {
+  const it = await mineKit(t, [ROWA]);
+  await it.go(SHOW);
+  const answer = it.hold(MINE);
+  await it.press(SHOW);
+  const node = it.find('kits:new');
+  mouseDown(it, 'kits:new');
+  await answer({ account: 1, kits: [ROWB], more: false, unread: 0 });
+  assert.deepEqual([it.names(), it.find('kits:new')], [['Alpha'], node]);
+  heard.pointerup({});
+  await it.settle();
+  assert.deepEqual(it.names(), ['Beta']);
+});
+
+test('a press that began while a read was out, or on a card that went, asks for nothing', async (t) => {
+  for (const key of [SHOW, 'kits:mine:more', card(IDA)]) {
+    await t.test(key, async (t) => {
+      const it = await mineKit(t, [ROWA], { more: true });
+      await it.go(SHOW);
+      const answer = it.hold(MINE);
+      await it.press(SHOW);
+      mouseDown(it, key);
+      await answer({ account: 2, kits: [ROWB], more: true, unread: 0 });
+      const { length } = it.sent;
+      await release(it, key);
+      assert.deepEqual([it.sent.length, it.names()], [length, ['Beta']]);
+    });
+  }
+  // The read began by a key with the mouse already down on the card: its nodes are of before.
+  const it = await mineKit(t, [ROWA]);
+  await it.go(SHOW);
+  const answer = it.hold(MINE);
+  mouseDown(it, card(IDA));
+  await it.press(SHOW);
+  await answer({ account: 2, kits: [ROWB], more: false, unread: 0 });
+  await release(it, card(IDA));
+  assert.deepEqual([it.posts(OPEN), it.names()], [[], ['Beta']]);
+});
+
+test('the Kit in work is not in the list, and is once it goes', async (t) => {
+  const it = await onShelf(t, await lintShared(t));
+  const { id, link, name, updated } = it.kit.saver.saved;
+  it.lists([ROWA, { id, link, name, updated, ours: true }]);
+  await it.go(SHOW);
+  assert.deepEqual([it.names(), Boolean(it.find('kits:resume'))], [['Alpha'], true]);
+  await it.press('kits:new');
+  await it.press('kits:back');
+  assert.deepEqual([it.names().sort(), it.find('kits:resume')], [['Alpha', 'Team Kit'], undefined]);
+});
+
+test("a card opens the Kit for the shelf's project and client", async (t) => {
+  const it = await mineKit(t);
+  await it.go(SHOW);
+  const before = it.kit;
+  Object.assign(it.answers, { [OPEN]: { ...wholeOf(ROWA), name: 'Alpha 2', description: 'Kitden Kit: Alpha 2' }, '/api/kits/export': exported });
+  await it.go(card(IDA));
+  assert.deepEqual(it.posts(OPEN), [{ id: IDA, account: 1 }]);
+  assert.notEqual(it.kit, before);
+  const { saver, session, project, client } = it.kit;
+  assert.deepEqual([saver.saved.id, session.name, project, client, session.items], [IDA, 'Alpha 2', 'p1', 'claude_code', ['kept:skill:lint']]);
+  assert.ok(it.has('Shared copy') && Boolean(it.find('kits:back')));
+  await fileThere(it);
+  assert.equal(hasUnsent(it.kit), false);
+  // Another Kit takes its place: this one is in the list by its name of now.
+  await it.press('kits:back');
+  await it.press('kits:new');
+  await it.press('kits:back');
+  assert.deepEqual(it.names(), ['Alpha 2', 'Beta']);
+});
+
+test('what is shared, updated and deleted here shows in the list with no read', async (t) => {
+  const it = await onShelf(t, await lintShared(t), [ROWA]);
+  await it.go(SHOW);
+  const reads = it.posts(MINE).length;
+  const saved = it.answers['/api/kits/link'];
+  await it.press('kits:resume');
+  await rename(it, 'Renamed');
+  it.answers['/api/kits/mine/update'] = { ...saved, name: 'Renamed', description: 'Kitden Kit: Renamed' };
+  await it.go('kits:update');
+  await it.press('kits:back');
+  await fileThere(it);
+  await it.press('kits:new');
+  await it.press('kits:back');
+  assert.deepEqual(it.names().sort(), ['Alpha', 'Renamed']);
+  Object.assign(it.answers, { [OPEN]: { ...saved, name: 'Renamed', description: 'Kitden Kit: Renamed', text: 'FILE' }, '/api/kits/export': exported, '/api/kits/mine/delete': { deleted: true } });
+  await it.go(card(saved.id));
+  await fileThere(it);
+  it.kit.remove();
+  await it.go('kit:delete');
+  assert.deepEqual([it.names(), it.posts(MINE).length], [['Alpha'], reads]);
+});
+
+test('a card asks first when there is unsent work, and once only', async (t) => {
+  const it = await mineKit(t);
+  await it.go(SHOW);
+  const asks = () => it.has('Clear this Kit and switch?');
+  await it.press('kits:new');
+  await it.press('kits:row:other:lint');
+  await it.press('kits:back');
+  await it.go(card(IDA));
+  assert.deepEqual([asks(), it.posts(OPEN)], [true, []]);
+  await it.press('kit:cancel');
+  assert.deepEqual([asks(), it.posts(OPEN), it.kit.session.items, Boolean(it.find('kits:resume'))], [false, [], ['s-lint'], true]);
+  await it.go(card(IDA));
+  const answer = it.hold(OPEN);
+  it.answers['/api/kits/export'] = exported;
+  focuses.length = 0;
+  await it.press('kit:switch');
+  // The question went, and the shelf waits with the focus on the card.
+  assert.deepEqual([asks(), it.posts(OPEN).length, it.off(card(IDA)), it.find('kits:resume'), focuses.includes(card(IDA))], [false, 1, true, undefined, true]);
+  await answer(wholeOf(ROWA));
+  assert.deepEqual([it.posts(OPEN).length, it.kit.saver.saved.id, asks()], [1, IDA, false]);
+  await fileThere(it);
+  // An update of it is out: no question.
+  await rename(it, 'Other');
+  const updated = it.hold('/api/kits/mine/update');
+  await it.press('kits:update');
+  await it.press('kits:back');
+  await it.go(card(IDB));
+  assert.deepEqual([it.has('Kitden is busy.'), asks(), it.posts(OPEN).length, it.kit.saver.saved.id], [true, false, 1, IDA]);
+  await updated({ refused: 502, detail: NO_ANSWER, state: 'no_answer' });
+});
+
+test('an answer that comes after the shelf was left opens nothing and says nothing', async (t) => {
+  const refusal = { refused: 502, detail: NO_ANSWER, state: 'no_answer' };
+  const codex = (it) => it.part((part) => part.tag === 'button' && part.textContent === 'Codex');
+  const ways = {
+    'New Kit': (it) => it.press('kits:new'),
+    'another client': async (it) => {
+      codex(it).listeners.click({ detail: 0 });
+      await it.settle();
+    },
+    'another project': async () => { Object.assign(state, { project: 'p2' }); }, // its page is still on its way
+    'another Kitden page': async () => {
+      Object.assign(state, { view: 'library' });
+      leaveKits();
+    },
+  };
+  for (const [way, leave] of Object.entries(ways)) {
+    for (const got of [wholeOf(ROWA), refusal]) {
+      await t.test(`${way}, ${got.refused ? 'refused' : 'read'}`, async (t) => {
+        const it = await keptKit(t, []);
+        it.answers['/api/clients'] = [{ id: 'claude_code', status: 'ok' }, { id: 'codex', status: 'ok' }];
+        it.answers['/api/projects'] = ['p1', 'p2'].map((id) => ({ id, path: `/work/${id}` }));
+        await it.read(['lint', 'tidy']);
+        await onShelf(t, it);
+        await it.go(SHOW);
+        const answer = it.hold(OPEN);
+        await it.press(card(IDA));
+        await leave(it);
+        const { kit } = it;
+        focuses.length = 0;
+        await answer(got);
+        assert.deepEqual([it.kit, it.kit.saver.saved, focuses, it.alerts(), it.has(NO_ANSWER)], [kit, null, [], false, false]);
+        Object.assign(state, { view: 'kits', project: 'p1' });
+        if (it.find('kits:back')) await it.press('kits:back');
+        else render();
+        await it.settle();
+        assert.deepEqual([it.names(), it.off(card(IDA)), it.alerts(), it.find('kits:resume')], [['Alpha', 'Beta'], false, false, undefined]);
+        // The other tests have one client: back to it.
+        const claude = it.part((part) => part.tag === 'button' && part.textContent === 'Claude Code');
+        claude.listeners.click({ detail: 0 });
+        await it.settle();
+      });
+    }
+  }
+});
+
+test('a clean shared Kit stays in work until the pressed card was read', async (t) => {
+  for (const listed of [true, false]) {
+    await t.test(listed ? 'it is in the list' : 'it is in no list', async (t) => {
+      const it = await mineKit(t);
+      await it.go(SHOW);
+      Object.assign(it.answers, { [OPEN]: wholeOf(ROWA), '/api/kits/export': exported });
+      await it.go(card(IDA));
+      await fileThere(it);
+      await it.press('kits:back');
+      if (!listed) {
+        it.lists([ROWB]);
+        await it.go(SHOW);
+      }
+      const { kit } = it;
+      let answer = it.hold(OPEN);
+      await it.press(card(IDB));
+      assert.deepEqual([Boolean(it.find('kits:resume')), it.has('Clear this Kit and switch?')], [true, false]);
+      await answer({ refused: 409, detail: 'Kitden cannot update this gist.', state: 'unavailable' });
+      assert.deepEqual([it.has('Kitden cannot update this gist.'), it.names(), Boolean(it.find('kits:resume'))], [true, ['Beta'], true]);
+      await it.press('kits:resume');
+      assert.deepEqual([it.kit, kit.saver.saved.id, kit.session.items, hasUnsent(kit)], [kit, IDA, ['kept:skill:lint'], false]);
+      await it.press('kits:back');
+      answer = it.hold(OPEN);
+      await it.press(card(IDB));
+      await answer(wholeOf(ROWB));
+      assert.deepEqual([it.kit.saver.saved.id, kit.saver.saved], [IDB, null]);
+      await fileThere(it);
+      await it.press('kits:back');
+      assert.deepEqual(it.names(), listed ? ['Alpha'] : []);
+    });
+  }
+});
+
+test('a card pressed twice, or two cards, read once', async (t) => {
+  const it = await mineKit(t);
+  await it.go(SHOW);
+  const answer = it.hold(OPEN);
+  await it.press(card(IDA), 1);
+  await it.press(card(IDA), 2);
+  await it.press(card(IDB));
+  assert.deepEqual([it.posts(OPEN), it.off(card(IDB)), it.off('kits:mine:read')], [[{ id: IDA, account: 1 }], true, true]);
+  // A read that failed at once, under a double click.
+  await answer({ refused: 502, detail: NO_ANSWER, state: 'no_answer' });
+  await it.press(card(IDA), 2);
+  assert.deepEqual([it.posts(OPEN).length, it.has(NO_ANSWER), it.off(card(IDA))], [1, true, false]);
+});
+
+test('the mouse goes down on card B while A is read, and up after the answer: A opens, B is not asked for', async (t) => {
+  const it = await mineKit(t);
+  await it.go(SHOW);
+  it.answers['/api/kits/export'] = exported;
+  const answer = it.hold(OPEN);
+  await it.press(card(IDA));
+  const node = it.find(card(IDB));
+  mouseDown(it, card(IDB));
+  await answer(wholeOf(ROWA));
+  assert.equal(it.find(card(IDB)), node);
+  await release(it, card(IDB));
+  await it.settle();
+  assert.deepEqual([it.posts(OPEN), it.kit.saver.saved.id], [[{ id: IDA, account: 1 }], IDA]);
+  await fileThere(it);
+});
+
+test("a card's answer during a scan opens the Kit, and its file is asked for after the read", async (t) => {
+  const it = await mineKit(t);
+  await it.go(SHOW);
+  it.answers['/api/kits/export'] = exported;
+  const answer = it.hold(OPEN);
+  await it.press(card(IDA));
+  readStarts();
+  await answer(wholeOf(ROWA));
+  assert.equal(it.kit.saver.saved.id, IDA);
+  const files = it.posts('/api/kits/export').length;
+  await new Promise((resolve) => { setTimeout(resolve, 350); });
+  assert.deepEqual([it.posts('/api/kits/export').length, it.kit.quiet.waiting], [files, true]);
+  await it.read(['lint', 'tidy']);
+  await fileThere(it);
+  assert.equal(it.posts('/api/kits/export').length, files + 1);
+  // A scan holds the cards of the shelf too.
+  await it.press('kits:back');
+  readStarts();
+  render();
+  assert.equal(it.off(card(IDB)), true);
+  await it.go(card(IDB));
+  assert.equal(it.posts(OPEN).length, 1);
+  await it.read(['lint', 'tidy']);
+});
+
+test('a Kit started before the first list keeps the account of that list', async (t) => {
+  const it = await readyToShare(t);
+  await onShelf(t, it, []);
+  await it.go(SHOW);
+  it.lists([], { account: 2 });
+  await it.go(SHOW);
+  await it.press('kits:resume');
+  await fileThere(it);
+  await it.press('kits:link');
+  assert.equal(it.posts('/api/kits/link').at(-1).account, 1);
+  await it.answer({ refused: 409, detail: 'Another GitHub account is signed in. A new Kit will use it.', state: 'account', now: 2 });
 });

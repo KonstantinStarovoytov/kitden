@@ -1,5 +1,6 @@
-// Kits: the page where a Kit is made from this project's skills. It opens on a shelf: a card for
-// each kind of work the picked client has skills for, and New Kit. A press starts the one Kit.
+// Kits: the page where a Kit is made from this project's skills. It opens on a shelf: the Kits you
+// shared, once Show was pressed (kit-list.js), a card for each kind of work the picked client has
+// skills for, and New Kit. A press on a card starts the one Kit, or opens a shared one.
 //
 // The Kit lives in this module's memory only: not in the address, in storage or in a log; a reload
 // ends it. It belongs to one project and one client, so a change of either asks before it goes. Its
@@ -19,7 +20,8 @@ import { $, $$, button, el, icon, pageWaits, plural, reportError, withFocusKey }
 import { NO_ITEMS, NOT_LISTED, nameSeed, NO_NAME, OPEN_GITHUB, shareSession } from "./kit-share.js";
 import { askLine, KIT_WORDS, roomWords, switchLine } from "./kit-draft.js";
 import { buildGroups, current, quietAsk, shelfCards } from "./kit-build.js";
-import { canDelete, CHANGES_LOST, compareKept, hasUnsent, kitDate, LOAD, savedKit } from "./kit-saved.js";
+import { kitList, listNodes } from "./kit-list.js";
+import { BUSY, canDelete, CHANGES_LOST, compareKept, hasUnsent, kitDate, LOAD, running, savedKit } from "./kit-saved.js";
 import { away, drawBuilder, NEW_KIT, showView, updateBuilder, writeButton } from "./kits-builder.js";
 import { closeCatalog, closeRow } from "./kits-details.js";
 import { comparedAgain, drawOpened, dropOpened, openedKit, readOpened, syncOpened } from "./kits-opened.js";
@@ -32,7 +34,7 @@ import { data, freshness, onRead, onReadStart, render, retry, scan, state, switc
 import { say, toast } from "./toast.js";
 
 const TITLE = "Kits";
-const FROM_SKILLS = "From your skills";
+const START = "Start a Kit";
 const NOT_SENT = "Changes not sent";
 const KIND_MARKS = { "ui-design": "palette", "code-review": "git-pull-request", testing: "clipboard-check", docs: "book-open", automation: "cog", other: "sparkles" };
 
@@ -210,6 +212,22 @@ function runEnded(kit) {
   });
 }
 
+// The one Kit's own object, with nothing in it: for `project` and the shelf's client.
+function newKit(project) {
+  const kit = { project, client, groups: null, leave: leaveToShelf, clear: clearKit, load: loadKit, remove: deleteKit, asked: false, by: null, comparing: null, view: null, last: null, shown: null, differs: new Set(), drawn: null, built: null, said: "" };
+  const show = (view) => {
+    showView(kit, view);
+    showNote(kit);
+  };
+  const session = shareSession({ show, rows: () => drawMoved(kit) });
+  const saver = savedKit({ session, show: () => showSaved(kit), ended: () => runEnded(kit), heard: myKits.heard });
+  // A pause may end with the file still there: it is not made again.
+  const quiet = quietAsk({ ask: () => { if (session.items.length && session.kit === null) session.ask(); } });
+  session.hold({ project, client });
+  session.resetFiles();
+  return Object.assign(kit, { session, saver, quiet });
+}
+
 // Start the Kit from the shelf's card `id`, or an empty one (null). With no rows of now (a read began
 // while the question showed) the shelf shows, and its cards wait for them.
 function startKit(id) {
@@ -220,26 +238,72 @@ function startKit(id) {
     afterClear();
     return;
   }
-  const kit = { project, client, groups: null, leave: leaveToShelf, clear: clearKit, load: loadKit, remove: deleteKit, asked: false, by: null, comparing: null, view: null, last: null, shown: null, differs: new Set(), drawn: null, built: null };
-  const show = (view) => {
-    showView(kit, view);
-    showNote(kit);
-  };
-  const session = shareSession({ show, rows: () => drawMoved(kit) });
-  const saver = savedKit({ session, show: () => showSaved(kit), ended: () => runEnded(kit) });
-  // A pause may end with the file still there: it is not made again.
-  const quiet = quietAsk({ ask: () => { if (session.items.length && session.kit === null) session.ask(); } });
-  session.hold({ project, client });
-  session.resetFiles();
+  const kit = newKit(project);
+  const { session, quiet } = kit;
   session.seedName(nameSeed(card ? card.label : ""));
   if (card) session.addMany(card.items);
   // A card that holds more than a Kit does has no items: the foot says at once how many fit.
-  const said = card && !card.items.length ? roomWords(0) : "";
-  draft = Object.assign(kit, { session, saver, quiet, said });
+  if (card && !card.items.length) kit.said = roomWords(0);
+  draft = kit;
   if (session.items.length) quiet.touch();
   showScreen("build");
   render();
   focusOn("kits:back");
+}
+
+// Your Kits: the list, and its place on the shelf. What it says may change at any time; its nodes are
+// made again after a press under way. The focus in it stays there.
+const mineBox = el("div", "kits-mine");
+const myKits = kitList({ show: () => {
+  if (draft) {
+    draft.saver.expect(); // a list read may be the first to name an account
+    updateBuilder(draft); // its GitHub buttons are off while a read is out
+  }
+  afterPress(drawMine);
+} });
+function drawMine() {
+  const at = document.activeElement;
+  const had = mineBox.contains(at);
+  mineBox.replaceChildren(...listNodes(myKits, { hidden: draft?.saver.saved?.id ?? null, card: shelfCard, open: openMine }));
+  if (had) focusOn(at.dataset.focus, "kits:mine:read");
+}
+
+// A press on a Kit of the list. The Kit in work asks first only when something would be lost.
+function openMine(row) {
+  if (!fresh(state.project) || pageWaits()) return;
+  if (running()) myKits.ended({ refused: { state: "busy", message: BUSY } });
+  else if (!asks()) readMine(row).catch(reportError);
+  else {
+    clearFirst(() => {
+      render();
+      focusOn(`kits:mine:${row.id}`);
+      readMine(row).catch(reportError);
+    });
+  }
+}
+
+// Read the Kit of `row`, then decide once, after a press under way: it opens in place of the Kit in
+// work only on the shelf it was pressed on. When that was left, nothing opens and nothing is said.
+async function readMine(row) {
+  const from = shelfTurn;
+  const { kit: got, refused } = await myKits.open(row);
+  await afterPress(() => {
+    notePlace(); // another project may be picked, and its page not drawn yet
+    if (from !== shelfTurn || waiting || state.view !== "kits") return myKits.ended();
+    if (refused) return myKits.ended({ refused });
+    const { project } = state;
+    dropKit();
+    const kit = newKit(project);
+    kit.saver.start(got);
+    draft = kit;
+    // In a scan the file waits for the rows after it (letGo).
+    if (fresh(project)) kit.quiet.touch();
+    else kit.quiet.hold();
+    showScreen("build");
+    render();
+    focusOn("kits:back");
+    return myKits.ended({ kit: got });
+  });
 }
 
 // Back to the shelf. A new Kit with nothing in it goes.
@@ -409,9 +473,10 @@ function lostLine() {
   return line;
 }
 
-function shelfCard({ key, mark, label, note = "", dash = false, starts = false, press }) {
+function shelfCard({ key, mark, label, note = "", title = "", dash = false, starts = false, press }) {
   const node = button("", press, dash ? "kit-card dash" : "kit-card");
   node.dataset.focus = key;
+  if (title) node.title = title;
   // A card that starts a Kit waits while its rows may be old.
   if (starts) {
     node.dataset.start = "1";
@@ -604,7 +669,7 @@ function drawShelf(main, head) {
   // The projects and clients are not read yet, or could not be.
   if (!startProject() || !data.clients) {
     if (data.errors.projects || data.errors.clients) main.append(banner("your projects", retry));
-    else main.append(el("h2", null, FROM_SKILLS), emptyShelf());
+    else main.append(el("h2", null, START), emptyShelf());
     return;
   }
   const { project } = state;
@@ -614,8 +679,12 @@ function drawShelf(main, head) {
   const some = clientsHere().length > 0;
   if (some) head.append(pill.node);
   if (alive()) main.append(shelfGrid(resumeCard(draft)));
+  if (some && data.demo === false) {
+    drawMine();
+    main.append(mineBox);
+  }
   box.append(...shelfNodes(project));
-  main.append(el("h2", null, FROM_SKILLS), box);
+  main.append(el("h2", null, START), box);
   // They start nothing from the rows, so they wait for no read.
   if (some) main.append(shelfGrid(fileCard(), ...(data.demo === false ? [linkCard()] : [])), input);
   pill.place();

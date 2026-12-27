@@ -3,9 +3,13 @@
 // Nothing is asked before a press. `read` (Show, Refresh) starts over with whoever is signed in;
 // `loadMore` adds the next page of the same account. What is shared, updated or deleted here changes
 // the list with no new read (`heard`, from kit-saved.js). A read that fails keeps the cards.
+// `listNodes` draws it: Your Kits, on the shelf (kits-page.js).
 import { postJson } from "./api.js";
-import { BUSY, GH_NO_ANSWER, isOpened, learn, OPEN, reach, RUN_THIS } from "./kit-saved.js";
-import { NOT_COPIED } from "./kit-share.js";
+import { button, el, plural, reportError } from "./dom.js";
+import { BUSY, COPY_COMMAND, GH_NO_ANSWER, isOpened, kitDate, learn, OPEN, reach, RUN_THIS } from "./kit-saved.js";
+import { NO_NAME, NOT_COPIED } from "./kit-share.js";
+import { away, GH_HELP } from "./kits-builder.js";
+import { pressesOnce } from "./press.js";
 
 const LIST = "/api/kits/mine";
 
@@ -54,17 +58,18 @@ export function kitList({ show, post = postJson, copy = (text) => navigator.clip
     show();
   }
   // Put the Kit in, or take it out. Another account's changes nothing, and neither does an answer
-  // about another gist than the one asked for. True when the list changed.
+  // about another gist than the one asked for. True when the list may have changed.
   function put({ kit, deleted }, id) {
     const others = kits.filter((row) => row.id !== (kit ? kit.id : id));
     if (kit) {
       if (kit.account !== account || (id !== undefined && kit.id !== id)) return false;
       hold([{ id: kit.id, link: kit.link, name: kit.name, updated: kit.updated, ours: true }, ...others]);
     } else {
-      if (!deleted || others.length === kits.length) return false;
+      if (!deleted || account === null) return false;
       hold(others);
     }
-    // A new or a deleted gist moves the pages: Load more reads them again from the first.
+    // A new or a deleted gist, also one with no card, moves the pages: Load more reads them again from
+    // the first.
     if (deleted || id === undefined) next = 1;
     return true;
   }
@@ -125,4 +130,85 @@ export function kitList({ show, post = postJson, copy = (text) => navigator.clip
       return worked;
     },
   };
+}
+
+// What each refusal says, with its button, its link and its Details: made once, so Details stay as the
+// person left them.
+const refusals = new WeakMap();
+function refusalNode(list) {
+  const { failed, note } = list;
+  if (!refusals.has(failed)) {
+    const words = el("p", "kit-say error");
+    words.setAttribute("role", "alert");
+    const node = el("div", "kit-check");
+    node.append(words);
+    if (failed.help === GH_HELP) {
+      const acts = el("div", "kit-acts");
+      acts.append(away("cli.github.com", "kits:mine:gh", GH_HELP));
+      node.append(acts);
+    } else if (failed.state === "sign_in" && failed.help) {
+      const more = el("details", "kit-more");
+      const summary = el("summary", null, "Details");
+      summary.dataset.focus = "kits:mine:details";
+      more.append(summary, el("div", "mono", failed.help));
+      const command = button(COPY_COMMAND, () => {
+        list.copyCommand().then((copied) => { if (!copied) more.open = true; }).catch(reportError);
+      });
+      command.dataset.focus = "kits:mine:command";
+      const acts = el("div", "kit-acts");
+      acts.append(command);
+      node.append(acts, more);
+    }
+    refusals.set(failed, { node, words });
+  }
+  const { node, words } = refusals.get(failed);
+  const said = [failed.message, note].filter(Boolean).join(" ");
+  if (words.textContent !== said) words.textContent = said;
+  return node;
+}
+
+// The section Your Kits. `hidden`: the id of the Kit in work, which has a card of its own, or null.
+// `card(options)`: the shelf's card. `open(row)`: a press on a Kit to open. While a read is out nothing
+// here takes a press, and the pressed control says so. Nodes drawn then never do: the mouse may go down
+// on one before the answer, and up after it.
+export function listNodes(list, { hidden, card, open }) {
+  const { account, kits, more, unread, busy, failed } = list;
+  const takes = () => busy === null && list.busy === null;
+  const turn = (node, what) => {
+    if (busy !== null) node.setAttribute("aria-disabled", "true");
+    if (busy === what) node.setAttribute("aria-busy", "true");
+    pressesOnce(node);
+    return node;
+  };
+  const control = (label, key, className, what, read) => {
+    const node = button(label, () => { if (takes()) read().catch(reportError); }, className);
+    node.dataset.focus = key;
+    node.classList.toggle("busy", busy === what);
+    return turn(node, what);
+  };
+  const cardOf = (row) => {
+    const label = row.name.trim() ? row.name : NO_NAME;
+    const press = ({ detail }) => {
+      // Not the second click of a double click, maybe on what stood here before, nor a card that went.
+      if (!takes() || detail > 1 || !list.kits.includes(row)) return;
+      if (row.ours) open(row);
+      else window.open(row.link, "_blank", "noopener,noreferrer");
+    };
+    const look = row.ours ? { mark: "layers", note: kitDate(row.updated) } : { mark: "globe", note: "On GitHub" };
+    return turn(card({ key: `kits:mine:${row.id}`, label, title: label, starts: row.ours, press, ...look }), row.id);
+  };
+
+  const head = el("div", "kits-mine-head");
+  head.append(el("h2", null, "Your Kits"), control(account === null ? "Show" : "Refresh", "kits:mine:read", "btn ghost small", "read", list.read));
+  const nodes = [head];
+  if (failed) nodes.push(refusalNode(list));
+  const shown = kits.filter(({ id }) => id !== hidden);
+  if (shown.length) {
+    const grid = el("div", "kit-shelf");
+    grid.append(...shown.map(cardOf));
+    nodes.push(grid);
+  } else if (account !== null && !kits.length && hidden === null && !more && !unread && !failed) nodes.push(el("p", "muted", "Nothing shared yet."));
+  if (unread) nodes.push(el("p", "muted", `${plural(unread, "Kit", "Kits")} could not be read.`));
+  if (more) nodes.push(control("Load more", "kits:mine:more", "btn small", "more", list.loadMore));
+  return nodes;
 }

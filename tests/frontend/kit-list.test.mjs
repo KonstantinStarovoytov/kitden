@@ -148,6 +148,13 @@ test('after a share or a delete Load more reads page 1 again, once', async () =>
     assert.deepEqual(last(it).body, { page: 2, account: 1 });
     await it.reply(mine([]));
   }
+  // A gist that has no card here moves them too.
+  const none = await read({ more: true });
+  none.list.heard({ deleted: true }, ID4);
+  assert.deepEqual([none.asks.length, names(none)], [1, ['B', 'A']]);
+  none.list.loadMore();
+  assert.deepEqual(last(none).body, { page: 1, account: 1 });
+  await none.reply(mine([]));
   // An update moves no page.
   const it = await read({ more: true });
   it.list.heard({ kit: gist(ID, 'A2', DAY4) }, ID);
