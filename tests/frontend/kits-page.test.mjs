@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 // The Kits place: its address, and the stack that counts a Kit's items.
@@ -1878,3 +1879,48 @@ test('a held Enter goes neither back from a card it opened nor into the Kit in w
   await enterDown(it, 'kits:resume');
   assert.equal(it.shown('kits:back'), true);
 });
+
+// How a new Kit begins once the first list was read and before it was drawn.
+const BEFORE_FIRST_DRAW = {
+  'a new Kit pressed while the first list came takes its account': async (it) => {
+    const answer = it.hold(MINE);
+    await it.press(SHOW);
+    mouseDown(it, 'kits:new');
+    await answer({ account: 1, kits: [ROWA], more: false, unread: 0 });
+    assert.deepEqual(it.names(), []);
+    await release(it, 'kits:new');
+  },
+  'a new Kit after a question under which the first list came takes its account': async (it) => {
+    await it.press('kits:new');
+    await it.press('kits:row:other:tidy');
+    await it.press('kits:back');
+    const answer = it.hold(MINE);
+    await it.press(SHOW);
+    await it.press('kits:new');
+    await answer({ account: 1, kits: [ROWA], more: false, unread: 0 });
+    await it.press('kit:switch');
+  },
+};
+for (const [name, begin] of Object.entries(BEFORE_FIRST_DRAW)) {
+  test(name, async (t) => {
+    // No list and no share before it: each runs alone, on a page of its own.
+    if (process.env.KITDEN_FRESH_PAGE !== '1') {
+      const { NODE_TEST_CONTEXT, ...env } = process.env; // this file is run plainly there
+      const { status, stdout, stderr } = spawnSync(process.execPath, [`--test-name-pattern=^${name}$`, new URL(import.meta.url).pathname], { env: { ...env, KITDEN_FRESH_PAGE: '1' }, encoding: 'utf8', timeout: 60_000 });
+      assert.equal(status, 0, `${stdout}${stderr}`);
+      assert.match(stdout, /pass 1\b/);
+      return;
+    }
+    const it = await mineKit(t);
+    await begin(it);
+    await it.press('kits:row:other:lint');
+    it.answers['/api/kits/export'] = { kit: 'NEW', shared: [{ item: 's-lint', label: null, at: 1 }], packed: [], excluded: [], kept: [], package: false };
+    await fileThere(it);
+    await it.press('kits:back');
+    assert.deepEqual(it.names(), ['Alpha']);
+    await it.press('kits:resume');
+    it.answers['/api/kits/link'] = { refused: 502, detail: NO_ANSWER, state: 'no_answer' };
+    await it.go('kits:link');
+    assert.deepEqual(it.posts('/api/kits/link'), [{ text: 'NEW', name: '', account: 1 }]);
+  });
+}

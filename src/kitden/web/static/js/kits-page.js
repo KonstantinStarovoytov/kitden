@@ -222,6 +222,7 @@ function newKit(project) {
   };
   const session = shareSession({ show, rows: () => drawMoved(kit) });
   const saver = savedKit({ session, show: () => showSaved(kit), ended: () => runEnded(kit), heard: myKits.heard, account: seenAccount });
+  saver.expect(myKits.account); // the first list may be read and not drawn yet
   // A pause may end with the file still there: it is not made again.
   const quiet = quietAsk({ ask: () => { if (session.items.length && session.kit === null) session.ask(); } });
   session.hold({ project, client });
