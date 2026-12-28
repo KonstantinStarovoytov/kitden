@@ -7,6 +7,10 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ## Done
 
+### Not yet released
+
+- Accept full GitHub browser links with www, query, fragment, or .git (#423)
+
 ### 2.2.0
 
 - **Update or delete a Kit you shared:** **Update** changes the same gist, so its link stays.
