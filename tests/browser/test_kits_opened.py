@@ -81,6 +81,7 @@ from tests.browser.test_kits_page import (
     wait_held,
     wait_until,
 )
+from tests.browser.test_map_drag import still_box
 from tests.unit.test_kit_sources import PRIVATE_SKILL, edit_json, make_sandbox_b, write_skill
 
 pytestmark = pytest.mark.browser
@@ -2379,6 +2380,22 @@ def middle(node) -> tuple[float, float]:
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 
 
+def plus_behind(page, box: dict) -> dict:
+    """The box of the plus that shares the most height with `box`. The rows have gaps between
+    them, so the middle of a bar over the rows can have no plus behind it."""
+
+    def shared(plus: dict) -> float:
+        return min(box["y"] + box["height"], plus["y"] + plus["height"]) - max(box["y"], plus["y"])
+
+    boxes = page.locator("button.mirror-cell").evaluate_all(
+        """nodes => nodes.map((n) => {
+          const b = n.getBoundingClientRect();
+          return { x: b.x, y: b.y, width: b.width, height: b.height };
+        })"""
+    )
+    return max(boxes, key=shared)
+
+
 def thirty(site) -> list[str]:
     """The Kit file holds 30 Missing skills: their names."""
     names = ["tidy", "fmt", *(f"long-{number:02}" for number in range(28))]
@@ -2512,7 +2529,9 @@ def test_the_second_click_of_a_double_click_picks_nothing(browser, kit_site):
         open_checked(page, kit_site.kit, "tidy")
         preview(page, 1)
         # A double click on the tray's Cancel: the bar goes, and a plus is under the second click.
-        x, y = middle(page.locator('#dock [data-focus="tray:cancel"]'))
+        # The bar is still coming in when Preview answers: its Cancel is read once it stands.
+        cancel = still_box(page.locator('#dock [data-focus="tray:cancel"]'))
+        x, y = middle_of_both(cancel, plus_behind(page, cancel))
         page.mouse.move(x, y)
         click(1)
         page.wait_for_function(
