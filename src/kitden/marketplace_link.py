@@ -31,8 +31,8 @@ def repo_of(link: str) -> str | None:
         parts = urlsplit(link)
         if parts.netloc not in ("github.com", "www.github.com"):
             return None
-        link = parts.path.strip("/")
-    link = link.removesuffix(".git")
+        link = parts.path
+    link = link.strip("/").removesuffix(".git")
     return link if REPO.fullmatch(link) and ".." not in link else None
 
 
