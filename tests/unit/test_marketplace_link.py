@@ -63,6 +63,7 @@ class FakeOpen:
              "https://github.com/acme/tools?tab=readme-ov-file",
              "https://github.com/acme/tools#readme",
              "https://www.github.com/acme/tools",
+             "https://github.com/acme/tools/",
              "github.com/acme/tools",
              "acme/tools.git",
              "acme/tools/"]
@@ -82,14 +83,14 @@ def test_a_github_repository_is_read_once_from_raw_files(monkeypatch, link):
 
 
 @pytest.mark.parametrize(
-    "link",["http://example.com/x",
-     "https://example.com/x",
-     "https://github.com/owner/repo/tree/main",
-     "git@gitlab.com:a/b.git",
-     "a/b/c",
-     "../../etc",
-     "acme/to;ols", 
-     ""]
+    "link", ["http://example.com/x",
+             "https://example.com/x",
+             "https://github.com/owner/repo/tree/main",
+             "git@gitlab.com:a/b.git",
+             "a/b/c",
+             "../../etc",
+             "acme/to;ols", 
+             ""]
 )
 def test_other_links_are_refused(monkeypatch, link):
     monkeypatch.setattr(marketplace_link, "urlopen", FakeOpen({}))
