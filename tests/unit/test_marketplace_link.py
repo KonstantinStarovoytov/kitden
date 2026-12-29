@@ -89,7 +89,7 @@ def test_a_github_repository_is_read_once_from_raw_files(monkeypatch, link):
              "git@gitlab.com:a/b.git",
              "a/b/c",
              "../../etc",
-             "acme/to;ols", 
+             "acme/to;ols",
              ""]
 )
 def test_other_links_are_refused(monkeypatch, link):
