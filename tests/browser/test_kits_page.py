@@ -4480,7 +4480,7 @@ def test_a_rows_own_reason_is_whole_in_a_narrow_window(tab, sender, monkeypatch)
     expect(words(tab, "twocopy")).not_to_have_text("")
     note = tab.locator("#main .kit-row-note > .mirror-note")
     expect(note).to_have_count(1)  # the rows of that read are drawn
-    long = "Another skill with this name loads here instead of this one"
+    long = "Another copy with this name loads instead of the one in this row"
     note.evaluate("(node, long) => { node.textContent = long; }", long)
     assert note.evaluate("n => n.scrollWidth <= n.clientWidth && n.scrollHeight <= n.clientHeight")
     assert note.bounding_box()["height"] > 20

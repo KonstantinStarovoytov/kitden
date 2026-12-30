@@ -1030,6 +1030,11 @@ def test_a_copy_that_only_loses_says_another_copy_loads_instead():
     }
     assert kit_copy("on", ["a", "b"], loaded={"b"}, shadowed={"a"}) == {"id": "b"}
     assert kit_copy("on", ["a"], loaded=set(), shadowed=set()) == {"why": KIT_WHY["unresolved"]}
+    # A copy that needs a review goes by the same rule.
+    assert kit_copy("review", ["a"], loaded={"a"}, shadowed=set()) == {"id": "a"}
+    assert kit_copy("review", ["a", "b"], loaded={"a", "b"}, shadowed=set()) == {
+        "why": KIT_WHY["twice"]
+    }
 
 
 def test_a_skill_a_client_loads_twice_is_no_kit_copy_there(tmp_path):
@@ -1041,7 +1046,7 @@ def test_a_skill_a_client_loads_twice_is_no_kit_copy_there(tmp_path):
     assert notes["kit"]["claude_code"] == {"id": notes["items"]["claude_code"][0]}
 
 
-def test_an_off_unknown_or_other_skill_is_no_kit_copy(tmp_path):
+def test_an_off_or_unknown_skill_is_no_kit_copy_and_one_to_review_is(tmp_path):
     home = build_demo_home(tmp_path, "medium")
     atlas = home / "work/atlas"
     _write(atlas / ".claude/settings.local.json", {"skillOverrides": {"brandkit": "off"}})
@@ -1061,12 +1066,31 @@ def test_an_off_unknown_or_other_skill_is_no_kit_copy(tmp_path):
         "why": "Kitden does not know whether it loads here"
     }
     notes = items["release-notes"]
-    odd = [
-        c
-        for c, why in notes["kit"].items()
-        if why == {"why": "Another skill with this name loads here"}
-    ]
-    assert odd == ["codex"], notes["kit"]
+    assert notes["review"] == {"codex": NOT_THE_SAME}
+    (own,) = notes["items"]["codex"]
+    assert notes["kit"]["codex"] == {"id": own}
+
+
+def test_a_project_skill_that_needs_a_review_goes_into_a_kit(tmp_path):
+    # Claude Code loads the project's copy; Codex and Cursor both load another one from Codex's
+    # folder, so Claude Code is the odd one.
+    home = build_demo_home(tmp_path, "medium")
+    project = home / "work/day-1"
+    _skill(project, ".claude/skills", "dark-techno-samples")
+    _skill(home, ".codex/skills", "dark-techno-samples", OWN)
+    known = json.loads((home / ".claude.json").read_text())
+    known["projects"][str(project)] = {}
+    _write(home / ".claude.json", known)
+    inventory, adapters = _read(home)
+    samples = _items(library_map(inventory, adapters, str(project)))["dark-techno-samples"]
+    own = {
+        i.client: i.id
+        for i in inventory.items
+        if i.name == "dark-techno-samples" and i.client in ("claude_code", "codex")
+    }
+    assert samples["review"] == {"claude_code": NOT_THE_SAME}
+    assert samples["kit"]["claude_code"] == {"id": own["claude_code"]}
+    assert samples["kit"]["codex"] == {"id": own["codex"]}
 
 
 # What the List says and the map must say too: a review, an unread file ------------------------
