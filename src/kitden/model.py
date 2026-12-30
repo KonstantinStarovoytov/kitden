@@ -294,6 +294,33 @@ class FolderRemoval:
     masked_diff: str = ""
 
 
+LINK_SKILL = "link_skill"  # the mechanism of a step that makes or takes a skill's link
+
+
+@dataclass
+class SkillLink:
+    """A link that gives a project's skill to sessions in the project's worktrees (Claude Code)."""
+
+    project: str  # the main folder, as a real path
+    name: str  # the skill's folder name
+    take: bool = False  # take the link away; else make it
+    backup_path: str | None = None  # the local settings file as it was, saved at Apply
+    masked_diff: str = ""
+
+    @property
+    def folder(self) -> str:
+        """The shared folder, which the local settings name."""
+        return f"{self.project}/.claude/kitden-shared"
+
+    @property
+    def path(self) -> str:
+        return f"{self.folder}/.claude/skills/{self.name}"
+
+    @property
+    def settings(self) -> str:
+        return f"{self.project}/.claude/settings.local.json"
+
+
 @dataclass
 class KeychainItem:
     """A secret that a move puts in the Keychain as `<server>/<key>`.
@@ -319,17 +346,18 @@ class KeychainItem:
 class Step:
     """One target of a change: one client, scope and entry, written by one mechanism.
 
-    A step has a file edit, a folder copy or a folder removal.
+    A step has a file edit, a folder copy, a folder removal or a skill link.
     """
 
     client: str
     scope: Scope
     name: str
     edit: FileEdit | None = None
-    # or "client_cli", "copy_folder", "remove_folder"
+    # or "client_cli", "copy_folder", "remove_folder", "link_skill"
     mechanism: str = "format_preserving_edit"
     copy: FolderCopy | None = None
     removal: FolderRemoval | None = None
+    link: SkillLink | None = None
     command: list[str] | None = None
     undo_command: list[str] | None = None  # the inverse command; Undo runs it, no file restore
     cwd: str | None = None
@@ -370,6 +398,12 @@ class Step:
         """The folder removal, for a step that removes a folder."""
         assert self.removal is not None
         return self.removal
+
+    @property
+    def skill_link(self) -> SkillLink:
+        """The skill link, for a step that makes or takes one."""
+        assert self.link is not None
+        return self.link
 
     @property
     def undo(self) -> list[str]:
