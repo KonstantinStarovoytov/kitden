@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 import threading
 
 import pytest
@@ -17,7 +18,13 @@ from kitden.clients.cursor import REACTIVE_KEY
 from kitden.discovery import KIT_AGAIN, Discovery, row_key
 from kitden.kits import KitSkill
 from kitden.views.inventory import build_inventory
-from kitden.views.kit_sources import NAME_TAKEN, READERS_UNKNOWN, TARGET_UNKNOWN, TARGET_UNREAD
+from kitden.views.kit_sources import (
+    NAME_TAKEN,
+    READERS_UNKNOWN,
+    TARGET_UNKNOWN,
+    TARGET_UNREAD,
+    recorded_origins,
+)
 from kitden.views.words import KIT_REASON, KIT_STATUS
 from kitden.web import app as app_module
 from kitden.web.app import KIT_PLACE, KIT_READERS, State, create_app
@@ -37,6 +44,7 @@ from tests.unit.test_api_kits import (
 from tests.unit.test_discovery import KIT_REPO, NEWER, SHA
 from tests.unit.test_kit_sources import (
     edit_json,
+    found,
     locked,
     needs_limits,
     third_party,
@@ -985,3 +993,43 @@ def test_an_ordinary_apply_reads_the_setup_once_after_it_as_before(client, monke
     applied = client.post(f"/api/changes/{change['id']}/apply", headers=POST).json()
     assert applied["state"] == "verified", applied.get("error")
     assert len(calls) == 1  # the read after Apply only, none before it
+
+
+def test_a_plugins_skills_each_get_their_link(client):
+    root = client.home / "work/website"
+    (root / ".git").mkdir()
+    # Claude Code has brainstorming already: a second free skill beside tidy.
+    toolbox = client.home / ".claude/plugins/marketplaces/claude-plugins-official/plugins/toolbox"
+    write_skill(toolbox / "skills/plain", {"SKILL.md": "---\nname: plain\ndescription: P.\n---\n"})
+    body = {
+        "action": "plugin.skills",
+        "targets": [{"client": "claude_code"}],
+        "params": {"plugin": PLUGIN, "project": project_id(client.home, root)},
+    }
+    change = client.post("/api/changes/preview", json=body, headers=POST).json()
+    assert [(s["mechanism"], s["name"]) for s in change["steps"]] == [
+        ("copy_folder", "plain"),
+        ("link_skill", "plain"),
+        ("copy_folder", "tidy"),
+        ("link_skill", "tidy"),
+    ]
+    assert {"rooted", "reaching"} <= {e["name"] for e in change["left_out"]}
+    assert _apply(client, change)["state"] == "verified"
+    links = root / ".claude/kitden-shared/.claude/skills"
+    assert sorted(p.name for p in links.iterdir()) == ["plain", "tidy"]
+
+
+def test_a_kit_skill_gets_its_link_and_keeps_its_source(kit_home):
+    root = kit_home.project
+    (root / ".git").mkdir()
+    with kit_page(kit_home) as page:
+        key = _checked(page, client="claude_code")
+        project = project_id(kit_home.home, root)
+        change = _kit_add(page, key, project, client="claude_code").json()
+        assert [s["mechanism"] for s in change["steps"]] == ["copy_folder", "link_skill"]
+        assert _do(page, change["id"], "apply")["state"] == "verified"
+    assert (root / ".claude/kitden-shared/.claude/skills/tidy/SKILL.md").is_file()
+    held, folder = found(kit_home.home), os.path.realpath(root / ".claude/skills/tidy")
+    kit = ([skill_row("tidy")], "claude_code", str(root))
+    origins = recorded_origins(held["discovery"], held["changes"], {folder}, kit)
+    assert origins[folder] is not None

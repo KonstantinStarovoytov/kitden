@@ -16,6 +16,7 @@ from typing import Any
 
 from kitden import system
 from kitden.changes.json_splice import ABSENT, PRESENT
+from kitden.changes.shared_folder import ours, refusal
 from kitden.clients.base import (
     PLUGIN_DISABLE,
     PLUGIN_REMOVE,
@@ -52,6 +53,7 @@ from kitden.clients.versions import highest_version, is_supported
 from kitden.local_gateway.project import main_checkout
 from kitden.local_gateway.settings import as_dict
 from kitden.model import (
+    LINK_SKILL,
     Client,
     ClientStatus,
     Enabled,
@@ -60,6 +62,7 @@ from kitden.model import (
     ItemKind,
     ReadStatus,
     Scope,
+    SkillLink,
     Source,
     SourceKind,
     Step,
@@ -728,6 +731,23 @@ class ClaudeCodeAdapter(ClientAdapter):
         applies there."""
         value = state if state in ("off", "name-only") else ABSENT
         return self._rule_steps(("skillOverrides", name), project, value, NEW_SESSION)
+
+    def skill_link_step(self, project: str, name: str, *, take: bool = False) -> Step | None:
+        """Made only in a repository's main folder, never the home folder. Only Kitden's own
+        link is taken: a person's own link there stays."""
+        root = Path(os.path.realpath(project))
+        link = SkillLink(str(root), name, take=take)
+        if not (ours(link) if take else self._takes_links(root)) or refusal(link):
+            return None
+        # No `project`: with one and no copy, a step counts as a plugin's (`places_problem`).
+        return Step(client=CLIENT, scope=Scope.PROJECT, name=name, mechanism=LINK_SKILL, link=link)
+
+    def _takes_links(self, root: Path) -> bool:
+        """Whether `root` is a repository's main folder whose local settings Claude Code uses
+        in the worktrees too (see `git_root`)."""
+        git, inside = root / ".git", root / ".claude"
+        mine = [root, git] + ([inside] if exists(inside) else [])
+        return is_dir(git) and not is_home(root, self.home) and all(_owned(p) for p in mine)
 
     # Whether Claude Code reads the key again in a chat that is open is not known (a guess,
     # docs/clients.md, 2026-11-23): the note asks for a new chat, as for `skillOverrides`.

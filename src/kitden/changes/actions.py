@@ -10,6 +10,7 @@ import tomllib
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
@@ -293,6 +294,9 @@ def skill_steps(
         if client in chosen:
             readers = folder_readers(client, adapters, found, project)
             steps.append(adapters[client].skill_copy_step(folder, readers, project))
+            link = adapters[client].skill_link_step(project, folder.name) if project else None
+            if link is not None:
+                steps.append(link)
     if "cursor" in chosen and not any("cursor" in s.copy.readers for s in steps if s.copy):
         steps.append(adapters["cursor"].skill_copy_step(folder, ["cursor"], project))
     return steps
@@ -386,9 +390,16 @@ def remove_plugin_steps(adapters: dict[str, ClientAdapter], item: Item) -> list[
 def skill_remove_steps(
     adapters: dict[str, ClientAdapter], item: Item, readers: list[str], keeps: list[str]
 ) -> list[Step]:
-    """Remove one skill folder from its client; Undo copies it back (spec 3.2)."""
+    """Remove one skill folder from its client; Undo copies it back (spec 3.2). The link that
+    gives a project's skill to its worktrees goes with it."""
     adapter = _adapter_for(adapters, item, SKILL_REMOVE)
-    return [adapter.skill_remove_step(item, readers, keeps)]
+    step = adapter.skill_remove_step(item, readers, keeps)
+    folder = Path(step.folder_removal.path)
+    if item.project is None or not same_place(folder.parent, adapter.skills_place(item.project)):
+        return [step]
+    link = adapter.skill_link_step(item.project, folder.name, take=True)
+    # One name for both steps: the item's can differ from its folder's.
+    return [step] if link is None else [step, replace(link, name=step.name)]
 
 
 def plugin_steps(adapters: dict[str, ClientAdapter], item: Item, enable: bool) -> list[Step]:

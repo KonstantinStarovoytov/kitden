@@ -5,7 +5,8 @@ import pytest
 
 from kitden.changes.copy_folder import digest
 from kitden.gateways import data_dir
-from tests.unit.test_api_skill_install import POST, _client
+from tests.unit.test_api_skill_install import POST, TIDY, _client
+from tests.unit.test_project_add import _links, _preview, _repo, _verb, pid
 
 
 @pytest.fixture
@@ -295,3 +296,44 @@ def test_a_skill_and_one_inside_its_folder_cannot_go_in_one_preview(client):
         ]
         answer = client.post("/api/batch/check", json={"requests": requests}, headers=POST)
         assert "in the preview changes the same folder" in answer.json()["reason"]
+
+
+def _linked_tidy(client):
+    """tidy added to a repository through the page, with its link; returns the repository."""
+    root = _repo(client.home)
+    params = {"skill": TIDY, "project": pid(client, str(root))}
+    change = _preview(client, "skill.install", ["claude_code"], params).json()
+    assert _verb(client, change, "apply")["state"] == "verified"
+    assert _links(root) == ["tidy"]
+    return root
+
+
+def _remove_tidy(client, root):
+    item = _skill_item(client, "claude_code", "tidy", where=root / ".claude/skills/tidy")
+    return _remove(client, item["id"]).json()
+
+
+def test_removing_a_linked_project_skill_takes_its_link_and_undo_puts_it_back(client):
+    root = _linked_tidy(client)
+    change = _remove_tidy(client, root)
+    assert [(s["mechanism"], s["name"]) for s in change["steps"]] == [
+        ("remove_folder", "tidy"),
+        ("link_skill", "tidy"),
+    ]
+    assert change["after"][0]["word"] == "Removed"
+    assert _verb(client, change, "apply")["state"] == "verified"
+    assert not (root / ".claude/kitden-shared").exists()
+    assert _verb(client, change, "undo")["state"] == "undone"
+    link = root / ".claude/kitden-shared/.claude/skills/tidy"
+    assert link.is_symlink()
+    own = root / ".claude/skills/tidy/SKILL.md"
+    assert (link / "SKILL.md").read_text() == own.read_text()
+
+
+def test_a_linked_skill_whose_settings_broke_is_still_removed(client):
+    root = _linked_tidy(client)
+    (root / ".claude/settings.local.json").write_text("{ //")
+    change = _remove_tidy(client, root)
+    assert [s["mechanism"] for s in change["steps"]] == ["remove_folder"]
+    assert _verb(client, change, "apply")["state"] == "verified"
+    assert not (root / ".claude/skills/tidy").exists()

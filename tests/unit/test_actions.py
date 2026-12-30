@@ -10,6 +10,9 @@ from kitden.changes.actions import (
     skill_rule_steps,
 )
 from kitden.changes.json_splice import ABSENT
+from kitden.clients.claude_code import ClaudeCodeAdapter
+from kitden.clients.codex import CodexAdapter
+from kitden.model import Scope
 from kitden.views.inventory import build_inventory, default_adapters
 from kitden.views.skills import skill_catalog
 from tests.conftest import make_home, write_cursor_fixture_state
@@ -267,3 +270,40 @@ def test_bundled_off_leaves_a_codex_own_skill_no_rule(tmp_path):
     config.write_text(config.read_text() + "\n[skills.bundled]\nenabled = false\n")
     with pytest.raises(ValueError, match="turns these off"):
         _own_skill_rule(home)()
+
+
+def test_the_link_step_is_for_a_repositorys_main_folder_only(tmp_path):
+    home, root = tmp_path.resolve() / "home", tmp_path.resolve() / "home/work/atlas"
+    (root / ".git").mkdir(parents=True)
+    (home / ".git").mkdir()
+    adapter = ClaudeCodeAdapter(home)
+    step = adapter.skill_link_step(str(root), "tidy")
+    assert (step.project, step.mechanism, step.scope) == (None, "link_skill", Scope.PROJECT)
+    assert adapter.skill_link_step(str(home), "tidy") is None
+    assert adapter.skill_link_step(str(root / "sub"), "tidy") is None
+    assert adapter.skill_link_step(str(root), "tidy", take=True) is None  # no link there
+    assert CodexAdapter(home).skill_link_step(str(root), "tidy") is None
+    own = root / ".claude/kitden-shared/.claude/skills/tidy"
+    own.parent.mkdir(parents=True)
+    own.symlink_to(root / "elsewhere")
+    assert adapter.skill_link_step(str(root), "tidy", take=True) is None  # a person's own link
+
+
+def test_a_project_reached_by_a_link_has_one_string(tmp_path):
+    root = tmp_path.resolve() / "home/work/atlas"
+    (root / ".git").mkdir(parents=True)
+    (tmp_path / "short").symlink_to(root)
+    adapter = ClaudeCodeAdapter(tmp_path / "home")
+    for spelled in (root, tmp_path / "short"):
+        assert adapter.skill_link_step(str(spelled), "tidy").link.folder == (
+            f"{root}/.claude/kitden-shared"
+        )
+
+
+def test_a_folder_that_is_not_the_users_own_gets_no_link(tmp_path, monkeypatch):
+    root = tmp_path.resolve() / "home/work/atlas"
+    (root / ".git").mkdir(parents=True)
+    adapter = ClaudeCodeAdapter(tmp_path.resolve() / "home")
+    assert adapter.skill_link_step(str(root), "tidy") is not None
+    monkeypatch.setattr("kitden.clients.claude_code._owned", lambda path: path.name != ".git")
+    assert adapter.skill_link_step(str(root), "tidy") is None

@@ -771,7 +771,8 @@ def _align_words(
             if note:
                 notes.setdefault(step.client, []).append(note)
     plugin = any(
-        s.client == "claude_code" and "@" in s.name and s.copy is None for s in change.steps
+        s.client == "claude_code" and "@" in s.name and s.copy is None and s.link is None
+        for s in change.steps
     )
     if plugin and cursor_imports:
         reached.add("cursor")

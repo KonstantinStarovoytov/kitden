@@ -731,6 +731,11 @@ class ClientAdapter(ABC):
             shared_file=project is not None,
         )
 
+    def skill_link_step(self, project: str, name: str, *, take: bool = False) -> Step | None:
+        """The step that makes, or takes, the link that gives this project's skill to its
+        worktrees; None when Kitden cannot do it, or there is no link to take."""
+        return None
+
     def skill_remove_step(
         self, item: Item, readers: list[str], keeps: list[str] | None = None
     ) -> Step:
