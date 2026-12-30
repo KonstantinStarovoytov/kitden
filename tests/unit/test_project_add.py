@@ -856,3 +856,29 @@ def test_where_kitden_cannot_link_the_add_is_the_ordinary_add(client, why):
     assert not any("kitden-shared" in (a.get("note") or "") for a in change["after"])
     assert _verb(client, change, "apply")["state"] == "verified"
     assert (local.read_bytes() if local.exists() else None) == before
+
+
+def test_undo_of_a_rule_made_before_the_first_link_still_works(client):
+    root = _repo(client.home)
+    local, place = root / ".claude/settings.local.json", pid(client, str(root))
+    items = client.get("/api/items?client=claude_code&kind=skill").json()
+    style = next(i for i in items if i["name"] == "site-style" and i["project"] == str(root))
+    row = {
+        "id": "r1",
+        "kind": "skill.rule",
+        "title": "Turn it off",
+        "targets": [{"client": "claude_code", "item": style["id"]}],
+        "params": {"scope": "project", "off": True, "project": place},
+    }
+    rule = client.post("/api/batch/preview", json={"requests": [row]}, headers=POST).json()
+    assert _verb(client, rule, "apply")["state"] == "verified"
+    assert json.loads(local.read_text())["skillOverrides"] == {"site-style": "off"}
+    params = {"skill": TIDY, "project": place}
+    add = _preview(client, "skill.install", ["claude_code"], params).json()
+    assert _verb(client, add, "apply")["state"] == "verified"
+    shared = [f"{root}/.claude/kitden-shared"]
+    assert json.loads(local.read_text())["permissions"]["additionalDirectories"] == shared
+    assert _verb(client, rule, "undo")["state"] == "undone"
+    left = json.loads(local.read_text())
+    assert "site-style" not in left.get("skillOverrides", {})
+    assert left["permissions"]["additionalDirectories"] == shared

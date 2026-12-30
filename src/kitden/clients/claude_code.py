@@ -706,14 +706,15 @@ class ClaudeCodeAdapter(ClientAdapter):
         self, key: tuple[str, str], project: str | None, after: Any, note: str
     ) -> list[Step]:
         """One step per file. `cwd` names the project the rule is for (the file may be its
-        repository's); no command runs."""
+        repository's); no command runs. Undo looks at the rule alone: a skill's link made since
+        may have written in the same file."""
         scope = Scope.USER if project is None else Scope.LOCAL
         return [
             Step(
                 client=CLIENT,
                 scope=scope,
                 name=key[1],
-                edit=FileEdit(path=str(path), fmt="json", key=key, after=after),
+                edit=FileEdit(path=str(path), fmt="json", key=key, after=after, check="entry"),
                 cwd=project,
                 restart_note=note,
             )
