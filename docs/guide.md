@@ -119,7 +119,10 @@ only, and Codex takes a skill into a project only when it trusts that project. T
 Codex one skill of such a plugin, open the plugin on the map, press the skill and use **Add to
 Codex…**, if it has that button. A plugin added to Claude Code for one project reaches Cursor in
 that project. A client that can never install a plugin can still get the plugin's skills that work
-alone: **Add skills to …** in the plugin's **Details**.
+alone: **Add skills to …** in the plugin's **Details**. A skill added to Claude Code in a git project
+also reaches the project's worktrees: Kitden keeps a link to it in `.claude/kitden-shared` and names
+that folder in `.claude/settings.local.json`. Sessions of the project may read that folder without
+asking.
 
 Kitden refuses an add that would not be for that project alone:
 

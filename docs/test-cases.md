@@ -1791,7 +1791,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 <summary><b>No test yet</b> · 6</summary>
 
 - What a comparison's adds write: [check 13](development.md#checks-against-the-real-clients); in Cursor: by hand H5
-- What an add into a project writes: [check 12](development.md#checks-against-the-real-clients)
+- What an add into a project writes: [check 12](development.md#checks-against-the-real-clients); in a worktree of the project: by hand H11
 - **+ Add → On this computer → Add a marketplace…**
 - A server with a `${VAR}` header added into Codex reaches it in a new session: by hand H6
 - The map link's **×**
@@ -7509,3 +7509,18 @@ answered one minute later and was gone after five.
 | 8 | Change the name and click **Update** | "Updated"; **Copy link** gives the same link |
 | 9 | **…** by **Copy link**, **Delete…**, then **Delete** | "Deleted"; the gist is gone from your gists on GitHub |
 | 10 | Look at **Your Kits**, then click **Refresh** | The card is not there, before and after |
+
+### H11. A skill added to a project, in a worktree
+
+**Why:** a person adds a skill to a project and must have it in every session there.<br>
+**Needs:** the Claude app, signed in, with Claude Code 2.1.349 or later; the Cursor IDE; the test
+project as a git repository with one skill in git, and a worktree of it.
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | In the **Library**, pick the test project and add a skill to Claude Code. **Apply** | The skill is On there |
+| 2 | In the app, start a session whose project folder is the worktree and run the skill | It runs |
+| 3 | The same in a new session in mode Manual, with a skill that reads a file of its own | It runs; note whether it asks before it reads the file |
+| 4 | Start a session whose project folder is the main folder and look in the `/` menu | The skill is there once |
+| 5 | Open the project in Cursor and look at its skills | Note whether the skill is there once or twice |
+| 6 | **Undo** from **Changes**, then a new session in the worktree | The skill is gone; `.claude/kitden-shared` is gone |

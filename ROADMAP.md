@@ -19,6 +19,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 - Accept full GitHub browser links with www, query, fragment, or .git (#423)
 - **A search in a GitHub source forgives a small typing mistake:** `auditr` now finds
   `agentic-actions-auditor`, after the exact results (#431)
+- **A skill added to a project is there in its worktrees too**, in Claude Code.
 
 ### 2.2.0
 
