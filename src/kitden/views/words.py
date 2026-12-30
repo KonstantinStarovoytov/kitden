@@ -141,6 +141,8 @@ AFTER_WORDS: dict[str, tuple[str, str]] = {
     "client.disconnect": ("off", "Removed"),
     "gateway.add": ("gw", STATE_WORDS["gw"]),
     "skill.rule": ("off", STATE_WORDS["off"]),
+    "skill.link": ("on", "Added"),
+    "skill.unlink": ("on", "Updated"),
 }
 
 # A change to the Kitden gateway when no client has its `kitden` entry on.
