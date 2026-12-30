@@ -6,6 +6,8 @@ import subprocess
 
 import pytest
 
+from kitden.changes import shared_folder
+from kitden.changes.json_splice import UnrecognizedFormatError
 from kitden.changes.shared_folder import (
     link_of,
     linked,
@@ -98,7 +100,16 @@ def test_finder_files_go_with_the_folder_and_a_persons_file_stays(project):
     assert refusal(link(project)) is None
 
 
-@pytest.mark.parametrize("place", [".claude", ".claude/skills", ".claude/kitden-shared"])
+@pytest.mark.parametrize(
+    "place",
+    [
+        ".claude",
+        ".claude/skills",
+        ".claude/kitden-shared",
+        ".claude/kitden-shared/.claude",
+        ".claude/kitden-shared/.claude/skills",
+    ],
+)
 def test_a_folder_that_is_a_link_is_refused(project, tmp_path, place):
     real = tmp_path / "elsewhere"
     if (project / place).exists():
@@ -106,6 +117,7 @@ def test_a_folder_that_is_a_link_is_refused(project, tmp_path, place):
     else:
         real.mkdir()
         (real / ".gitignore").write_text("*\n")
+        (project / place).parent.mkdir(parents=True, exist_ok=True)
     (project / place).symlink_to(real)
     assert refusal(link(project)) == f"{project / place} is a link"
     assert refusal(link(project, take=True)) == f"{project / place} is a link"
@@ -189,3 +201,58 @@ def test_git_does_not_list_the_folder(project):
         text=True,
     ).stdout
     assert ".claude/skills/tidy/SKILL.md" in seen and "kitden-shared" not in seen
+
+
+@pytest.mark.parametrize("take", [False, True])
+def test_settings_that_cannot_be_edited_stop_the_move_before_it_starts(project, take):
+    if take:
+        move(link(project))
+    settings(project).write_text("{ // mine\n}")
+    with pytest.raises(UnrecognizedFormatError):
+        move(link(project, take=take))
+    assert linked(link(project)) is take
+    assert (project / ".claude/kitden-shared").exists() is take
+
+
+def test_a_gitignore_that_cannot_be_read_is_refused(project):
+    move(link(project))
+    ignore = project / ".claude/kitden-shared/.gitignore"
+    ignore.chmod(0)
+    try:
+        assert refusal(link(project, "deploy")) == f"{ignore} cannot be read"
+    finally:
+        ignore.chmod(0o600)
+
+
+@pytest.mark.parametrize("place", [".claude", ".claude/skills"])
+def test_a_file_in_place_of_a_folder_is_refused(project, place):
+    shared = project / ".claude/kitden-shared"
+    (shared / place).parent.mkdir(parents=True)
+    (shared / ".gitignore").write_text("*\n")
+    (shared / place).write_text("mine")
+    assert refusal(link(project)) == f"{shared / place} is not a folder"
+
+
+def test_a_directory_the_client_adds_between_two_reads_stays(project, monkeypatch):
+    read, added = shared_folder._read, []
+
+    def client_writes_first(path):
+        added.append(f"../{len(added)}")
+        text = json.dumps({"permissions": {"additionalDirectories": added}})
+        settings(project).write_text(text)
+        return read(path)
+
+    monkeypatch.setattr(shared_folder, "_read", client_writes_first)
+    move(link(project))
+    now = json.loads(settings(project).read_text())["permissions"]["additionalDirectories"]
+    assert now == [*added, str(project / ".claude/kitden-shared")]
+
+
+def test_taking_leaves_a_persons_own_link_and_the_string(project):
+    move(link(project, "deploy"))
+    own = project / ".claude/kitden-shared/.claude/skills/tidy"
+    own.symlink_to("../../../skills/deploy")
+    move(link(project, "deploy", take=True))
+    move(link(project, take=True))
+    assert os.readlink(own) == "../../../skills/deploy"
+    assert listed(str(project)) and wrong(link(project, take=True)) is None

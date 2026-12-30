@@ -31,10 +31,12 @@ from kitden.local_gateway.settings import (
     settings_step,
 )
 from kitden.model import (
+    LINK_SKILL,
     ChangeState,
     FileEdit,
     KeychainItem,
     Scope,
+    SkillLink,
     Step,
 )
 
@@ -266,3 +268,13 @@ def test_redo_keeps_a_kit_rows_record_id_and_project_as_sent():
             "picked": None,
         }
     ]
+
+
+def test_links_of_two_rows_never_clash_or_merge():
+    parts = []
+    for name in ("tidy", "deploy"):
+        link = SkillLink("/w/atlas", name)
+        step = Step("claude_code", Scope.PROJECT, name, mechanism=LINK_SKILL, link=link)
+        parts.append(Part(name, f"Add {name}", [step]))
+    assert first_clash(parts) is None
+    assert combine(parts)[1] == [[0], [1]]

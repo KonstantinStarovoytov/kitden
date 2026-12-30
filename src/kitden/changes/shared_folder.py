@@ -75,15 +75,23 @@ def refusal(link: SkillLink) -> str | None:
         return f"{settings} cannot be edited: {error}"
     if link.take:
         return None
-    if os.path.lexists(link.folder) and not _is_our_ignore(_ignore(link)):
-        return f"{link.folder} was not made by Kitden"
+    try:
+        if os.path.lexists(link.folder) and not _is_our_ignore(_ignore(link)):
+            return f"{link.folder} was not made by Kitden"
+    except OSError:
+        return f"{_ignore(link)} cannot be read"
+    for folder in _folders(link):
+        if os.path.lexists(folder) and not os.path.isdir(folder):
+            return f"{folder} is not a folder"
     if os.path.lexists(link.path) and not _is_ours(link):
         return f"{link.path} was not made by Kitden"
     return None
 
 
 def move(link: SkillLink) -> None:
-    """Make or take the link, then hold the one rule. A second call changes nothing."""
+    """Make or take the link, then hold the one rule. A second call changes nothing.
+    Settings that cannot be edited raise before anything changes."""
+    _directories(_read(link.settings))
     if link.take:
         if _is_ours(link):
             os.unlink(link.path)
@@ -266,10 +274,10 @@ def _directories(text: str) -> list:
 
 def _write_settings(link: SkillLink, wanted: bool) -> None:
     """Put the folder's string in the local settings or take it out. Writes only a change."""
-    old = _directories(_read(link.settings))
+    text = _read(link.settings)
+    old = _directories(text)
     if (link.folder in old) == wanted:
         return
-    text = _read(link.settings)
     left = [item for item in old if item != link.folder]
     if wanted:
         text = set_value(text, KEY, [*old, link.folder])

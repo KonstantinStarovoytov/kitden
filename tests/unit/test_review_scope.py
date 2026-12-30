@@ -4,6 +4,7 @@
 import pytest
 
 from kitden.model import (
+    LINK_SKILL,
     Change,
     Client,
     ClientStatus,
@@ -14,6 +15,7 @@ from kitden.model import (
     ItemKind,
     KeychainItem,
     Scope,
+    SkillLink,
     Source,
     SourceKind,
     Step,
@@ -291,3 +293,9 @@ def test_on_linux_the_undo_note_names_the_keyring(tmp_path, system):
     step.keychain = [KeychainItem(server="github", key="TOKEN", existed=True)]
     change = Change(action="gateway.keychain", steps=[step])
     assert undo_note(change) == "After Undo, github/TOKEN in your keyring keeps its new value."
+
+
+def test_a_link_step_is_in_its_project():
+    link = SkillLink("/w/atlas", "tidy")
+    step = Step("claude_code", Scope.PROJECT, "tidy", mechanism=LINK_SKILL, link=link)
+    assert step_project(step, ["/w/atlas", "/w/other"]) == "/w/atlas"

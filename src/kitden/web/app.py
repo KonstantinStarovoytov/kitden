@@ -347,7 +347,7 @@ async def event_lines(
 
 
 def _step_diff(step) -> str:
-    part = step.edit or step.copy or step.removal
+    part = step.edit or step.copy or step.removal or step.link
     return part.masked_diff if part else ""
 
 

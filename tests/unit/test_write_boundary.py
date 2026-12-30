@@ -2,6 +2,7 @@
 projects (spec 1.3)."""
 
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,7 @@ from kitden.clients.claude_code import ClaudeCodeAdapter
 from kitden.clients.codex import CodexAdapter
 from kitden.gateways import data_dir
 from kitden.model import (
+    LINK_SKILL,
     REMOVE_FOLDER,
     ChangeState,
     Client,
@@ -22,6 +24,7 @@ from kitden.model import (
     FolderRemoval,
     Project,
     Scope,
+    SkillLink,
     Step,
 )
 from kitden.views.inventory import Inventory, build_inventory
@@ -253,3 +256,15 @@ def test_the_page_refuses_a_change_outside_with_the_sentence(tmp_path, monkeypat
         body = {"action": "gateway.rule", "params": {"server": "files", "state": "off"}}
         answer = page.post("/api/changes/preview", json=body, headers=POST)
     assert answer.status_code == 422 and answer.json() == {"detail": OUTSIDE}
+
+
+def test_a_link_outside_the_known_folders_is_refused(tmp_path):
+    home, away = tmp_path / "home", tmp_path / "away"
+    home.mkdir()
+    away.mkdir()
+    engine = Engine(ChangeStore(tmp_path / "store"), no_run, roots=lambda: (home, [real(home)]))
+    link = SkillLink(str(real(away)), "x")
+    step = Step("claude_code", Scope.PROJECT, "x", mechanism=LINK_SKILL, link=link)
+    with pytest.raises(ChangeRefusedError, match=re.escape(OUTSIDE)):
+        engine.preview("skill.install", [step])
+    assert not list(away.rglob("kitden-shared"))

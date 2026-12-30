@@ -69,6 +69,7 @@ def step_project(step: Step, projects: list[str]) -> str | None:
             (step.edit and step.edit.path)
             or (step.copy and step.copy.target)
             or (step.removal and step.removal.path)
+            or (step.link and step.link.path)
         )
         return _holder(place, projects) if place else None
     return None
