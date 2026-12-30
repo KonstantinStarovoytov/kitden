@@ -22,7 +22,10 @@ Opening skills.sh loads its public all-time leaderboard, ordered by reported ins
 (checked 2026-10-29). If the leaderboard format changes, enter a search to continue.
 Opening other catalogs loads an initial selection. Switching sources or filters reloads it.
 Search results stay visible while an item opens in the adjacent details panel. Search starts
-after a short typing pause (three characters), or with Search. Exact names rank first.
+after a short typing pause (three characters), or with Search. Exact names rank first. In a
+GitHub source, a name with a small typing mistake is found too, so `auditr` finds
+`agentic-actions-auditor`; these rows come after the exact ones. A mistake in a description
+alone is not a match.
 Skills show install counts reported by skills.sh; MCP Registry does not supply a comparable
 install count or rating. Checked 2026-10-29. On a map, drag an online item onto a supported
 client or the gateway to preview it. Dragging never applies the change.
