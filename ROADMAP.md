@@ -16,6 +16,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 - **Words typed apart find a skill named with hyphens:** in skills.sh, `design review` now finds
   `design-review`, and names that have all the words come first.
 - **The first scan's note no longer covers the Library's + button:** it sits in the top bar.
+- **A narrow window cuts no words:** an Overview card, a Changes row and Context's bar keep their
+  words at phone width, and a map that goes on past its box fades at that edge (#435).
 - Accept full GitHub browser links with www, query, fragment, or .git (#423)
 - **A search in a GitHub source forgives a small typing mistake:** `auditr` now finds
   `agentic-actions-auditor`, after the exact results (#431)

@@ -557,6 +557,7 @@ function zoom(card, w, r, at, heat, control = null, { name = PICTURE.list, room 
     const piece = el("i", `ctx-slice mcp${warn}`);
     Object.assign(piece.style, { left: `calc(${SLICE}% + 1px)`, width: `${width}%` });
     const words = el("p", null, PICTURE.restTools);
+    words.title = PICTURE.restTools;
     words.style.paddingLeft = `calc(${SLICE + width}% + 13px)`;
     strip.append(slice, piece, words);
     const open = button(null, () => openTools(card.client), `ctx-fact${warn}`);
@@ -565,7 +566,11 @@ function zoom(card, w, r, at, heat, control = null, { name = PICTURE.list, room 
     open.append(square, toolsWords(tools));
     open.dataset.focus = `tools:${card.client}`;
     head.append(open);
-  } else strip.append(slice, el("p", null, PICTURE.rest));
+  } else {
+    const words = el("p", null, PICTURE.rest);
+    words.title = PICTURE.rest;
+    strip.append(slice, words);
+  }
   box.append(head, strip, link(pct(limit)), label(name));
 
   const hold = el("div", "ctx-hold");

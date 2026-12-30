@@ -70,6 +70,8 @@
   /* Fill and label of the Applied button: 4.5:1 or better in both themes (tests/unit/test_contrast.py). */
   --success: #177a42;
   --on-success: #ffffff;
+  /* The knob of a switch that is on: it keeps 3:1 on the accent track in both themes. */
+  --knob-on: #ffffff;
   --lamp-warn: #97590a;
   --lamp-warn-soft: rgba(151, 89, 10, 0.10);
   /* Past the limit on the Context picture: amber hatching. */
@@ -117,7 +119,7 @@
     --ink: #f2f3f5; --ink-2: #c1c6cf; --ink-3: #a5adba; --ink-4: #a5adba;
     --wire: #3b424d; --link: #59616f;
     --route: #f09a7c; --route-soft: #382a27;
-    --success: #47c27a; --on-success: #0b1a12;
+    --success: #47c27a; --on-success: #0b1a12; --knob-on: #20242c;
     --lamp-on: #47c27a; --lamp-warn: #eac27c; --lamp-warn-soft: rgba(234, 194, 124, 0.12); --lamp-off: #707886; --hearth: #f3cc8f;
     --hatch: repeating-linear-gradient(135deg, #eac27c80 0 2px, transparent 2px 6px); --heat-fill: 30%;
     --danger: #f07070; --on-danger: #2a0d0d; --focus: #f09a7c;
@@ -134,7 +136,7 @@
   --ink: #f2f3f5; --ink-2: #c1c6cf; --ink-3: #a5adba; --ink-4: #a5adba;
   --wire: #3b424d; --link: #59616f;
   --route: #f09a7c; --route-soft: #382a27;
-  --success: #47c27a; --on-success: #0b1a12;
+  --success: #47c27a; --on-success: #0b1a12; --knob-on: #20242c;
   --lamp-on: #47c27a; --lamp-warn: #eac27c; --lamp-warn-soft: rgba(234, 194, 124, 0.12); --lamp-off: #707886; --hearth: #f3cc8f;
   --hatch: repeating-linear-gradient(135deg, #eac27c80 0 2px, transparent 2px 6px); --heat-fill: 30%;
   --danger: #f07070; --on-danger: #2a0d0d; --focus: #f09a7c;
@@ -483,7 +485,7 @@ h2 { font-size: 13px; margin: 0 0 8px; font-weight: 600; }
 .switch .thumb { position: absolute; top: 5px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--ink-3); transition: transform 340ms var(--spring), background-color 250ms ease; }
 .switch:hover:not(:disabled) { filter: brightness(1.06); }
 .switch[aria-checked="true"]::before { background: var(--route); border-color: var(--route); }
-.switch[aria-checked="true"] .thumb { transform: translateX(14px); background: #fff; }
+.switch[aria-checked="true"] .thumb { transform: translateX(14px); background: var(--knob-on); }
 .switch:disabled { cursor: not-allowed; opacity: 0.55; }
 /* Its change waits in the tray: a dashed track on the accent tint, the knob half-way, neither on nor
    off. A press takes it out again. */
@@ -568,7 +570,15 @@ input:focus-visible + .chk { outline: 2px solid var(--focus); outline-offset: 2p
 .ov-card .who .client-mark, .ov-card .who .mono-mark { --tile: 20px; border-radius: 5px; }
 .ov-card .who .client-mark[data-icon="claude"] img { padding: 3px; }
 .ov-card .btn { flex: none; }
-.ov-fold { all: unset; display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; color: var(--ink-2); font-size: 12px; cursor: pointer; border-radius: 4px; }
+/* Narrow: a card's words keep the whole first line; its client tiles and its button stand under
+   them, the tiles under the words and the button at the right. */
+@media (max-width: 560px) {
+  .ov-card { flex-wrap: wrap; }
+  .ov-card .tx { flex-basis: calc(100% - 40px); }
+  .ov-card .who { margin-left: 40px; }
+  .ov-card .btn { margin-left: auto; }
+}
+.ov-fold { all: unset; display: inline-flex; align-items: center; gap: 6px; min-height: 24px; margin-top: 8px; color: var(--ink-2); font-size: 12px; cursor: pointer; border-radius: 4px; }
 .ov-fold:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .ov-fold svg { transition: rotate 280ms var(--spring); }
 .ov-fold[aria-expanded="true"] svg { rotate: 90deg; }
@@ -676,10 +686,14 @@ div.map { position: relative; margin: 22px 0 12px -6px; padding: 6px 6px 10px; o
 div.map .block, div.map .caption, div.map .map-caption { position: absolute; left: 0; top: 0; z-index: 1; transform-origin: center; will-change: translate, transform; }
 div.map .map-caption { display: flex; align-items: center; gap: 6px; color: var(--ink-3); font-size: 11px; white-space: nowrap; }
 div.map .map-area { position: relative; }
+/* More of the map than the box shows (map-view.js sayMore): the edge it goes on past fades. */
+div.map.more { --fade-right: 28px; }
+div.map.past { --fade-left: 28px; }
+div.map.more, div.map.past { -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-left, 0px), #000 calc(100% - var(--fade-right, 0px)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--fade-left, 0px), #000 calc(100% - var(--fade-right, 0px)), transparent); }
 /* While Details float over part of the map, the map takes room at its right, as wide as they are and
    16 px, so it can scroll sideways to what they cover; a selected block under them scrolls left
    beside them (gateway.js keepBeside). */
-div.map.beside .map-area::after { content: ""; position: absolute; top: 0; left: 100%; width: 336px; height: 1px; }
+div.map.beside .map-area::after { content: ""; position: absolute; top: 0; left: 100%; width: calc(var(--details-w) + 16px); height: 1px; }
 div.map .map-links { position: absolute; inset: 0; z-index: 0; overflow: visible; pointer-events: none; }
 /* The links the page acts on: a hit stroke 14 px wide over each (after the blocks in the page, under
    them in the picture, so a block wins where they meet) and the × on the middle of the one pointed
@@ -750,6 +764,9 @@ div.map .block-tag { flex: none; color: var(--route); font-size: 11px; font-weig
    a button). It opens or folds the block and nothing else, and stays while the block is open, with
    the accent edge. It dims, hides and leaves with its block (the classes the view gives it). */
 div.map .block-count { position: absolute; left: 0; top: 0; z-index: 2; min-width: 20px; height: 20px; margin: 0; padding: 0 3px; border: 1px solid var(--wire); border-radius: 10px; background: var(--panel-raised); color: var(--ink-2); font-size: 10px; line-height: 18px; text-align: center; cursor: pointer; transform-origin: center; will-change: translate, transform; transition: border-color var(--t-fast) ease, filter 300ms ease, scale 300ms var(--spring); }
+/* A count is 20 px to the eye and 24 px to a press; a caption that opens Details is 24 px tall to one. */
+div.map .block-count::after { content: ""; position: absolute; inset: -3px; }
+div.map button.caption::after { content: ""; position: absolute; inset: -4px 0; }
 div.map .block-count:hover { border-color: color-mix(in srgb, var(--route) 38%, var(--wire)); }
 div.map .block-count:active { scale: 0.92; }
 div.map .block-count:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -798,12 +815,12 @@ div.map .block-grip { flex: none; display: grid; margin-right: -4px; color: var(
 div.map .block.stack { display: block; padding: 0; border: 0; background: transparent; }
 div.map .stack-strip, div.map .stack-face, div.map .stack-edge { position: absolute; left: 0; right: 0; box-sizing: border-box; border: 1px solid var(--wire); border-radius: 8px; background: var(--panel); transition: border-color var(--t-fast) ease, filter 300ms ease, translate 180ms var(--calm); }
 div.map .stack-strip + .stack-strip, div.map .stack-strip + .stack-face { box-shadow: 0 -2px 6px -4px rgb(0 0 0 / .35); }
-div.map .stack-strip { display: flex; align-items: flex-start; gap: 6px; padding: 3px 11px 0; color: var(--ink); font-size: 11px; font-weight: 600; line-height: 14px; }
+div.map .stack-strip { display: flex; align-items: flex-start; gap: 6px; padding: 1px 11px 0; color: var(--ink); font-size: 11px; font-weight: 600; line-height: 14px; }
 div.map .stack-strip .ic { flex: none; margin-top: 1px; color: var(--ink-3); }
 /* A card's tile, drawn small in its strip: only its icon. */
 div.map .stack-strip .block-icon, div.map .stack-strip .block-tile { display: contents; }
 div.map .stack-strip svg { flex: none; width: 12px; height: 12px; margin-top: 1px; color: var(--ink-3); }
-div.map .stack-strip .lamp { margin-top: 4px; }
+div.map .stack-strip .lamp { margin-top: 5px; }
 div.map .stack-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 div.map .stack-face { display: flex; align-items: center; gap: 10px; padding: 0 12px; }
 div.map .stack-edge { left: 6px; right: 6px; bottom: 0; height: 8px; border-top: 0; border-radius: 0 0 8px 8px; }
@@ -1027,7 +1044,11 @@ div.map .block-count.leaving:focus-visible { filter: none; }
    stays above. panel.js moves it in and out; `.leaving` keeps it seen while it goes, taking no
    press. Its parts stack 16 px apart and the whole panel scrolls; Technical details sit at its
    foot. */
-#drawer.floating { top: var(--float-top, 120px); right: 39px; bottom: 63px; width: 320px; padding: 18px; gap: 16px; overflow: auto; border: 1px solid var(--wire); border-radius: 10px; background: var(--panel); box-shadow: var(--shadow); transform: none; transition: none; }
+/* They are 320 px wide; 288 px in a window under 1400 px, where the Library's map then shows whole
+   beside them (at 1280 px it was 32 px short). */
+:root { --details-w: 320px; }
+@media (max-width: 1399px) { :root { --details-w: 288px; } }
+#drawer.floating { top: var(--float-top, 120px); right: 39px; bottom: 63px; width: var(--details-w); padding: 18px; gap: 16px; overflow: auto; border: 1px solid var(--wire); border-radius: 10px; background: var(--panel); box-shadow: var(--shadow); transform: none; transition: none; }
 #drawer.floating.leaving { visibility: visible; pointer-events: none; }
 #drawer.floating > * { flex: none; }
 #drawer.floating header, #drawer.floating .body, #drawer.floating footer { padding: 0; border: 0; overflow: visible; }
@@ -1320,6 +1341,7 @@ pre.diff .del { color: var(--diff-del); background: color-mix(in srgb, var(--dan
 /* A change's Details: its history joined by arrows, its tray rows, its notes, and the line "See it
    on the map" says when the item is gone. */
 .p-hist { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--ink-3); font-size: 11px; }
+.p-step { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .p-rows { display: grid; gap: 4px; margin: 0; padding-left: 18px; font-size: 12px; }
 .fact-lines { display: grid; gap: 4px; }
 .gone-note { margin: 0; color: var(--ink-3); font-size: 12px; }
@@ -1377,7 +1399,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 /* The title never wraps: a long label ends in "…" on one line, its whole text in its hover words.
    On a phone it wraps instead. */
 .ctx-tagbox { position: relative; z-index: 1; justify-self: end; min-width: 0; max-width: 100%; font-size: 11px; color: var(--ink-3); text-align: right; }
-.chat-tag, .cmp-tag { position: relative; display: inline-flex; align-items: center; gap: 4px; margin: -3px -6px; padding: 3px 6px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-3); font: inherit; font-size: 11px; text-align: right; cursor: pointer; transition: background-color var(--t-fast) ease; }
+.chat-tag, .cmp-tag { position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 24px; margin: -4px -6px; padding: 3px 6px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-3); font: inherit; font-size: 11px; text-align: right; cursor: pointer; transition: background-color var(--t-fast) ease; }
 .chat-tag, .cmp-tag { max-width: calc(100% + 12px); } /* its margins are -6px a side */
 .chat-tag > span, .cmp-tag > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-tag:hover, .chat-tag[aria-expanded="true"], .cmp-tag:hover, .cmp-tag[aria-expanded="true"] { background: var(--dim); color: var(--ink-2); }
@@ -1469,12 +1491,12 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .ctx-zoom { max-width: 900px; }
 .ctx-zl { display: flex; justify-content: space-between; margin: 0 0 6px; font-size: 12px; color: var(--ink-3); }
 .ctx-window { position: relative; height: 22px; border: 1px solid var(--wire); border-radius: 6px; overflow: hidden; background: var(--inset); }
-.ctx-window p { position: absolute; inset: 0; margin: 0; padding-left: calc(2% + 12px); display: flex; align-items: center; font-size: 11px; color: var(--ink-4); }
+.ctx-window p { position: absolute; inset: 0; margin: 0; padding: 0 8px 0 calc(2% + 12px); overflow: hidden; font-size: 11px; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; color: var(--ink-4); }
 .ctx-slice { position: absolute; left: 0; top: 0; bottom: 0; background: var(--route); }
 /* The last chat's MCP tools: a grey piece after the skills piece, and the fact beside "Context
    window", a button that opens their Details. */
 .ctx-slice.mcp { background: var(--ink-3); }
-.ctx-fact { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font-size: 11px; font-weight: 500; color: var(--ink); cursor: pointer; text-decoration: underline dotted var(--ink-3); text-underline-offset: 3px; }
+.ctx-fact { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; margin-block: -4px; padding: 0; border: 0; background: none; font-size: 11px; font-weight: 500; color: var(--ink); cursor: pointer; text-decoration: underline dotted var(--ink-3); text-underline-offset: 3px; }
 .ctx-fact:hover { color: var(--route); text-decoration-color: var(--route); }
 .ctx-fact > i { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--ink-3); }
 .ctx-slice.mcp.warn { background: var(--lamp-warn); }
@@ -1505,6 +1527,8 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .ctx-chip.after { transform: translateY(-50%); }
 .ctx-grip { position: absolute; top: 28px; z-index: 2; width: 12px; height: 26px; transform: translate(-50%, -50%); border: 1px solid var(--ink); border-radius: 6px; background: var(--panel-raised); box-shadow: 0 1px 3px rgb(0 0 0 / .25); cursor: grab; touch-action: none; }
 .ctx-grip::before { content: ""; position: absolute; inset: 7px 3px; border-left: 1px solid var(--ink-3); border-right: 1px solid var(--ink-3); }
+/* The handle is 12 px wide to the eye and 24 px to a press. */
+.ctx-grip::after { content: ""; position: absolute; inset: 0 -6px; }
 .ctx-grip:hover { border-color: var(--route); background: var(--route-soft); }
 .ctx-grip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
 .ctx-flag.act { pointer-events: auto; cursor: pointer; text-decoration: underline dotted var(--ink-3); text-underline-offset: 3px; }
@@ -1573,7 +1597,7 @@ html.map-entrance::view-transition-new(page) { animation: none; }
 .ctx-gtoggle .ic { transition: transform var(--t-fast) var(--calm); }
 .ctx-group.open .ctx-gtoggle .ic { transform: rotate(90deg); }
 .ctx-gname { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; }
-.ctx-gname.act { cursor: pointer; text-decoration: underline dotted var(--ink-3); text-underline-offset: 3px; }
+.ctx-gname.act { display: inline-flex; align-items: center; min-height: 24px; cursor: pointer; text-decoration: underline dotted var(--ink-3); text-underline-offset: 3px; }
 .ctx-gname.act:hover { color: var(--route); text-decoration-color: var(--route); }
 .ctx-group.off .ctx-gname { color: var(--ink-3); }
 .ctx-gfrom { font-size: 11px; color: var(--ink-4); }
@@ -1668,6 +1692,28 @@ html.map-entrance::view-transition-new(page) { animation: none; }
   .where { max-width: 100%; }
   .where-menu { right: 0; width: auto; }
   .page { padding: 16px 16px 40px; padding-bottom: max(40px, var(--dock-room, 0px)); }
+}
+
+/* Between a phone and the narrow layout's top, the project and the search share one row. */
+@media (min-width: 561px) and (max-width: 900px) {
+  .where-box, .topbar:has(.scan-status:not(:empty)) .where-box { flex: 0 1 auto; }
+  .search { flex: 1 1 200px; order: 0; }
+  .scan-status { order: 0; max-width: 40%; }
+}
+/* The hint line says what a pointer can do: none where it would wrap over the page, or with no hover. */
+@media (max-width: 560px), (hover: none) { .hint-band { display: none; } }
+@media (max-width: 560px) {
+  /* The limit's flag ends at the bar's right end, and the word past the hatched part wraps in
+     the room left, so neither runs off a narrow bar (their place is set inline, context.js). */
+  .ctx-flag { left: auto !important; right: 0; }
+  .ctx-chip.after { right: 4px; white-space: normal; line-height: 13px; }
+  /* A Changes row: the title takes the first line whole; the time, the state and Undo stand under it. */
+  .tl .row { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 4px; }
+  .tl .row .t { grid-column: 1 / -1; grid-row: 1; }
+  .tl .row .t > span:first-child { white-space: normal; overflow-wrap: anywhere; }
+  .tl .row .time, .tl .row .state, .tl .row .act { grid-row: 2; }
+  .tl .row.undone .t > span:first-child { text-decoration: line-through; }
+  .tl .row .strike { display: none; }
 }
 
 /* Online source forms reuse the Add panel's fields and result rows. */

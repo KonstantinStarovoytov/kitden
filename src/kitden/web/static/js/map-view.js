@@ -422,6 +422,24 @@ export function drawSoon(run, { frame = requestAnimationFrame, wait = 120 } = {}
 export function mapView({ tile, onOpen, onSelect, onFold, onEmpty, onHover, links: pointer = NO_LINKS, enterDelay = 0 } = {}) {
   const box = el("div", "map");
   const area = el("div", "map-area");
+  // A map wider than its box says so: its right edge fades while there is more to the right
+  // (`.more`), its left edge while it is scrolled (`.past`; style.css). Read on a new size of the
+  // box or of the map, and once a scroll has come to rest: a class changed while the map scrolls
+  // stops a smooth scroll in Chromium (bringBeside, map-page.js).
+  const sayMore = () => {
+    box.classList.toggle("more", box.scrollWidth - box.clientWidth - box.scrollLeft > 1);
+    box.classList.toggle("past", box.scrollLeft > 1);
+  };
+  let atRest = 0;
+  box.addEventListener("scroll", () => {
+    clearTimeout(atRest);
+    atRest = setTimeout(sayMore, 120);
+  }, { passive: true });
+  if (typeof ResizeObserver === "function") {
+    const sizes = new ResizeObserver(sayMore);
+    sizes.observe(box);
+    sizes.observe(area);
+  }
   const svg = document.createElementNS(SVG, "svg");
   svg.setAttribute("class", "map-links");
   svg.setAttribute("aria-hidden", "true");

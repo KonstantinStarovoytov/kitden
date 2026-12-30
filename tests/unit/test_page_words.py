@@ -72,10 +72,14 @@ def test_details_float_beside_the_page_without_a_scrim():
     # The page keeps its width: no column beside it, and the map does not go narrow for Details.
     assert "docked" not in CSS and "docked" not in shell and "docked" not in gw()
     assert "export function isNarrow(width) {" in script("map.js")
-    # The floating panel's look: 320 px, 10 px corners, padding 18, the panel fill, a line and the
+    # The floating panel's look: 320 px (288 px in a window under 1400 px, so the Library's map
+    # shows whole beside it at 1280 px), 10 px corners, padding 18, the panel fill, a line and the
     # shadow. Its skeleton's bars are still: nothing loops.
     floating = rule("#drawer.floating")
-    looks = ("width: 320px;", "border-radius: 10px;", "border: 1px solid var(--wire);")
+    looks = ("width: var(--details-w);", "border-radius: 10px;", "border: 1px solid var(--wire);")
+    assert ":root { --details-w: 320px; }" in CSS
+    assert "@media (max-width: 1399px) { :root { --details-w: 288px; } }" in CSS
+    assert "width: calc(var(--details-w) + 16px)" in rule("div.map.beside .map-area::after")
     for part in (*looks, "background: var(--panel);", "box-shadow: var(--shadow);"):
         assert part in floating, part
     assert "padding: 18px;" in floating and "gap: 16px;" in floating
@@ -398,7 +402,7 @@ def test_the_switch_is_a_34_by_20_track_in_a_24_px_button_with_a_14_px_knob():
     on_track = rule('.switch[aria-checked="true"]::before')
     assert "background: var(--route)" in on_track and "border-color: var(--route)" in on_track
     on_knob = rule('.switch[aria-checked="true"] .thumb')
-    assert "translateX(14px)" in on_knob and "background: #fff" in on_knob
+    assert "translateX(14px)" in on_knob and "background: var(--knob-on)" in on_knob
     # Waiting for the preview: a dashed track on the accent tint, the knob half-way, in the accent.
     wait_track = rule('.switch.pending::before, .switch[aria-checked="true"].pending::before')
     for part in (
@@ -2989,3 +2993,59 @@ def test_the_search_text_keeps_room_when_the_filter_chip_shows():
     assert "min-width: 0" in name and "text-overflow: ellipsis" in name
     assert "flex: none" in rule(".filter-chip-x")
     assert "display: none" in rule(".search:has(> .filter-chip) > .kbd")
+
+
+def test_a_narrow_overview_card_keeps_its_words_on_a_line_of_their_own():
+    # At phone width the tiles and the button took the line and the words wrapped by letters.
+    narrow = CSS.split(".ov-card .btn { flex: none; }")[1].split("}\n}")[0]
+    assert narrow.lstrip().startswith("/* Narrow:") and "@media (max-width: 560px)" in narrow
+    assert ".ov-card { flex-wrap: wrap; }" in narrow
+    assert ".ov-card .tx { flex-basis: calc(100% - 40px); }" in narrow
+
+
+def test_small_controls_take_a_press_of_24_px():
+    # WCAG 2.2 target size: these were 17 to 22 px tall, or 12 and 20 px wide.
+    assert "min-height: 24px" in rule(".ov-fold")
+    assert "min-height: 24px" in rule(".ctx-fact")
+    assert "min-height: 24px" in rule(".ctx-gname.act")
+    assert "min-height: 24px" in rule(".chat-tag, .cmp-tag")
+    assert "inset: 0 -6px" in rule(".ctx-grip::after")
+    assert "inset: -3px" in rule("div.map .block-count::after")
+    assert "inset: -4px 0" in rule("div.map button.caption::after")
+
+
+def test_a_narrow_page_cuts_no_words_and_shows_no_pointer_hint():
+    hint = "@media (max-width: 560px), (hover: none) { .hint-band { display: none; } }"
+    tail = CSS.split(hint)[1]
+    narrow = tail.split("@media (max-width: 560px) {")[1].split("\n}\n")[0]
+    # Context: the limit's flag ends at the bar's right end; the word past the hatch wraps.
+    assert ".ctx-flag { left: auto !important; right: 0; }" in narrow
+    assert ".ctx-chip.after { right: 4px; white-space: normal;" in narrow
+    # Changes: the title has the first line; the time, the state and Undo stand under it.
+    assert ".tl .row .t { grid-column: 1 / -1; grid-row: 1; }" in narrow
+    assert ".tl .row .t > span:first-child { white-space: normal;" in narrow
+    # The strip over Context's bar is one line that ends in "…", with its words as hover text.
+    strip = rule(".ctx-window p")
+    assert "white-space: nowrap" in strip and "text-overflow: ellipsis" in strip
+    assert script("context.js").count("words.title = PICTURE.") == 2
+
+
+def test_a_map_wider_than_its_box_fades_the_edge_it_goes_on_past():
+    view = script("map-view.js")
+    more = "box.scrollWidth - box.clientWidth - box.scrollLeft > 1"
+    assert f'box.classList.toggle("more", {more})' in view
+    assert 'box.classList.toggle("past", box.scrollLeft > 1)' in view
+    # Only once a scroll has come to rest: a class changed mid-scroll stops a smooth scroll.
+    assert "atRest = setTimeout(sayMore, 120)" in view
+    assert 'box.addEventListener("scroll", sayMore' not in view
+    assert "--fade-right: 28px" in rule("div.map.more")
+    assert "--fade-left: 28px" in rule("div.map.past")
+    fade = rule("div.map.more, div.map.past")
+    stops = "transparent, #000 var(--fade-left, 0px), #000 calc(100% - var(--fade-right, 0px))"
+    assert f"mask-image: linear-gradient(to right, {stops}, transparent)" in fade
+
+
+def test_between_a_phone_and_900_px_the_project_and_the_search_share_a_row():
+    mid = CSS.split("@media (min-width: 561px) and (max-width: 900px) {")[1].split("\n}\n")[0]
+    assert ".where-box, .topbar:has(.scan-status:not(:empty)) .where-box { flex: 0 1 auto; }" in mid
+    assert ".search { flex: 1 1 200px; order: 0; }" in mid
