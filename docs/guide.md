@@ -360,7 +360,8 @@ catalog: **skills.sh**, the **official MCP Registry**, the Claude plugins market
 GitHub repository you add, and what is already **On this computer**. Click a result to preview it,
 or drag it onto a client or the gateway. Skills come from a pinned GitHub commit, plugins use the
 client's own installer, and MCP servers go to the Kitden gateway, so every connected client gets
-them. See [online sources](discovery.md) for formats and limits.
+them. The Claude app's Code tab loads what Claude Code loads, so it is not in the **Add to** list:
+add to Claude Code. See [online sources](discovery.md) for formats and limits.
 
 - **Tokens:** a server asks for exactly the value it needs. Kitden checks it against the server
   before Apply and keeps it in the **macOS Keychain** or the **Linux keyring**. A secret

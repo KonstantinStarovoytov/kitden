@@ -7,6 +7,7 @@ import threading
 import pytest
 from starlette.testclient import TestClient
 
+from kitden import discovery
 from kitden.changes.client_cli import CommandResult
 from kitden.changes.copy_folder import digest
 from kitden.changes.engine import Engine
@@ -157,6 +158,23 @@ def test_a_skill_that_needs_its_plugin_is_refused(client):
     assert answer.json()["detail"] == (
         "This skill needs the rest of its plugin. Add the plugin instead."
     )
+
+
+def test_a_search_offers_no_add_to_the_desktop_code_tab(client, monkeypatch):
+    # The Code tab loads what Claude Code loads: an add goes to Claude Code.
+    monkeypatch.setattr(discovery, "read_json", lambda url: {"skills": []})
+    assert "claude_desktop_code_tab" in {c["id"] for c in client.get("/api/clients").json()}
+    body = {"source": "skills.sh", "query": "test", "kind": "skill"}
+    answer = client.post("/api/discovery/search", json=body, headers=POST)
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["clients"] == ["claude_code", "codex", "cursor"]
+
+
+def test_a_refusal_names_the_desktop_code_tab_in_words(client):
+    # It loads Claude Code's skills and takes no copy of its own.
+    answer = _preview(client, "brandkit@skills", ["claude_desktop_code_tab"])
+    assert answer.status_code == 422
+    assert answer.json()["detail"] == "Claude Desktop (Code tab) cannot get brandkit"
 
 
 def test_a_client_that_has_the_skill_is_refused(client):

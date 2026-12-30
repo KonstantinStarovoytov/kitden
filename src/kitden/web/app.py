@@ -110,6 +110,7 @@ from kitden.clients.base import (
     REMOVE_DIRECT,
     SETUP_SERVER,
     SKILL_REMOVE,
+    found_columns,
 )
 from kitden.clients.choice import clients_on, off_clients, set_client
 from kitden.clients.claude_code import user_folder
@@ -2653,7 +2654,8 @@ def create_app(
                 )
             if learned:
                 events.publish("gateway_tools")  # the map shows what it needs now
-            clients = [c["id"] for c in state.data["clients"] if c["status"] == "found"]
+            # The clients an add can go to: the Desktop Code tab takes none of its own.
+            clients = found_columns(state.inventory)
             answer = {"results": rows, "total": found["total"], "clients": clients}
             if "failed" in found:
                 answer["failed"] = found["failed"]

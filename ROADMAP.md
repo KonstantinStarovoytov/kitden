@@ -11,6 +11,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 - **A Kit takes a skill that needs a review:** when another client has other files under that name,
   the Kit takes the copy its own client loads (#430).
+- **Add to no longer lists the Claude app's Code tab:** a skill added there was always refused. Add
+  it to Claude Code; a refusal now names a client in words.
 - Accept full GitHub browser links with www, query, fragment, or .git (#423)
 
 ### 2.2.0

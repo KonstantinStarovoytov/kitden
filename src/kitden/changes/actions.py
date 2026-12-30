@@ -69,6 +69,7 @@ from kitden.model import (
     Scope,
     SourceKind,
     Step,
+    client_words,
 )
 from kitden.redact import SECRET, redact
 from kitden.sign_in import GONE, SignIn
@@ -218,9 +219,9 @@ def install_steps(
     for client in dict.fromkeys(clients):
         route = offer["routes"].get(client)
         if route is None or client not in adapters:
-            raise ValueError(f"{CLIENT_WORDS.get(client, client)} cannot get {offer['name']}")
+            raise ValueError(f"{client_words(client)} cannot get {offer['name']}")
         if client in offer["installed"]:
-            raise ValueError(f"{CLIENT_WORDS.get(client, client)} already has {offer['name']}")
+            raise ValueError(f"{client_words(client)} already has {offer['name']}")
         adapter = adapters[client]
         if route == "add_marketplace":
             source = next(
@@ -281,7 +282,7 @@ def skill_steps(
         raise ValueError("This skill needs the rest of its plugin. Add the plugin instead.")
     chosen = list(dict.fromkeys(clients))
     for client in chosen:
-        words = CLIENT_WORDS.get(client, client)
+        words = client_words(client)
         if client in skill["installed"]:
             raise ValueError(f"{words} already has {skill['name']}")
         if skill["routes"].get(client) is None or client not in adapters:
@@ -300,7 +301,7 @@ def skill_steps(
 def _left_out_why(skill: dict, client: str) -> str | None:
     """Why an "Add skills" copy skips this skill for the client; None when it is copied."""
     if client in skill["installed"]:
-        return f"{CLIENT_WORDS.get(client, client)} already has it"
+        return f"{client_words(client)} already has it"
     if not skill["self_contained"]:
         return "needs the rest of the plugin"
     return None
@@ -327,7 +328,7 @@ def plugin_skill_steps(
         if copied:
             steps += skill_steps(adapters, skill, [client], found, project)
     if not steps:
-        words = CLIENT_WORDS.get(client, client)
+        words = client_words(client)
         raise ValueError(f"{words} has every skill in {plugin_id.split('@')[0]} it can use")
     return steps
 
@@ -351,7 +352,7 @@ def marketplace_steps(
     steps = []
     for client in dict.fromkeys(clients):
         adapter = adapters.get(client)
-        words = CLIENT_WORDS.get(client, client)
+        words = client_words(client)
         if adapter is None or client == "cursor":
             raise ValueError(f"{words} keeps its marketplaces in the Cursor account; add it there")
         if client == "claude_code" and "claude" not in found["formats"]:
@@ -425,7 +426,7 @@ def disconnect_steps(
         raise ValueError("Choose at least one client")
     steps = []
     for client in dict.fromkeys(clients):
-        words = CLIENT_WORDS.get(client, client)
+        words = client_words(client)
         entries = (i for i in inventory.items if i.client == client and is_own_entry(i))
         mine = next((i for i in entries if i.scope is Scope.USER), None)
         adapter = adapters.get(client)

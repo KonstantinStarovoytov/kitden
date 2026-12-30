@@ -11,6 +11,13 @@ from urllib.parse import urlsplit, urlunsplit
 # The three clients Kitden can write, in the order the pages show them, and their names.
 CLIENTS = ("claude_code", "codex", "cursor")
 CLIENT_WORDS = {"claude_code": "Claude Code", "codex": "Codex", "cursor": "Cursor"}
+# A surface with no column of its own, for a refusal that has to name it.
+SURFACE_WORDS = {"claude_desktop_code_tab": "Claude Desktop (Code tab)"}
+
+
+def client_words(client: str) -> str:
+    """The name a person reads for a client id; an id Kitden does not know stays as it is."""
+    return CLIENT_WORDS.get(client) or SURFACE_WORDS.get(client, client)
 
 
 def _hash(*parts: object) -> str:
