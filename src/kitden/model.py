@@ -317,6 +317,11 @@ class SkillLink:
         return f"{self.folder}/.claude/skills/{self.name}"
 
     @property
+    def skill(self) -> str:
+        """The skill's own folder, which the link points to."""
+        return f"{self.project}/.claude/skills/{self.name}"
+
+    @property
     def settings(self) -> str:
         return f"{self.project}/.claude/settings.local.json"
 

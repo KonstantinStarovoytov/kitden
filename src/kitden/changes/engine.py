@@ -497,6 +497,14 @@ def _from_record(record: dict) -> Change:
     )
 
 
+def _no_skill(link: SkillLink, brought: set[str]) -> str | None:
+    """Why a link to make would point to nothing. None when its skill is there, or is one of
+    the folders the same change or Undo has `brought`."""
+    if link.take or link.skill in brought or os.path.isdir(link.skill):
+        return None
+    return f"{link.skill} is not there"
+
+
 class Engine:
     def __init__(
         self,
@@ -556,7 +564,7 @@ class Engine:
             self._check_places(steps, *self.roots())
         self._preview_copies([s for s in steps if s.copy is not None])
         self._preview_removals([s for s in steps if s.removal is not None])
-        self._preview_links([s.link for s in steps if s.link is not None])
+        self._preview_links(steps)
         self._preview_keychain(action, steps)
         targets: list[tuple[str, tuple]] = []
         for step in steps:
@@ -680,11 +688,13 @@ class Engine:
                 raise ChangeRefusedError(f"{step.name}: {error}") from None
             removal.masked_diff = "\n".join(f"-{f}" for f in files)
 
-    def _preview_links(self, links: list[SkillLink]) -> None:
-        """Read each link's folder and settings. One that is already as wanted is fine: Apply
-        still puts the settings and the `.gitignore` right."""
+    def _preview_links(self, steps: list[Step]) -> None:
+        """Read each link's skill, folder and settings. One that is already as wanted is fine:
+        Apply still puts the settings and the `.gitignore` right."""
+        links = [s.link for s in steps if s.link is not None]
+        brought = {s.copy.target for s in steps if s.copy is not None}
         for link in links:
-            if reason := refusal(link):
+            if reason := refusal(link) or _no_skill(link, brought):
                 raise ChangeRefusedError(f"{reason}; nothing is changed")
         for link, diff in zip(links, previews(links), strict=True):
             link.masked_diff = diff
@@ -794,8 +804,10 @@ class Engine:
         for step in change.steps:
             if step.removal is not None and (reason := self._stale_removal(step)):
                 return reason
+        brought = {s.copy.target for s in change.steps if s.copy is not None}
         for step in change.steps:
-            if step.link is not None and (reason := refusal(step.link)):
+            link = step.link
+            if link is not None and (reason := refusal(link) or _no_skill(link, brought)):
                 return f"{reason}; review the change again"
         return None
 
@@ -1224,9 +1236,10 @@ class Engine:
             for path, link in links.items()
             if link.take or not linked(link) or ours(link)
         }
+        brought = {s.removal.path for s in change.steps if s.removal is not None}
         for link in links.values():
             try:
-                reason = refusal(link) if wrong(link) else None
+                reason = (refusal(link) or _no_skill(link, brought)) if wrong(link) else None
             except OSError:
                 reason = f"{link.path} cannot be read"
             if reason:

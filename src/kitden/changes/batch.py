@@ -140,7 +140,9 @@ def _removed(step: Step) -> str | None:
 
 
 def _folder(step: Step) -> str | None:
-    """The folder a step copies into or removes."""
+    """The folder a step copies into, removes or links to."""
+    if step.link:
+        return _real(step.link.skill)
     place = step.copy.target if step.copy else step.removal.path if step.removal else None
     return _real(place) if place else None
 

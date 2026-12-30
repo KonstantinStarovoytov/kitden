@@ -32,8 +32,10 @@ from kitden.local_gateway.settings import (
 )
 from kitden.model import (
     LINK_SKILL,
+    REMOVE_FOLDER,
     ChangeState,
     FileEdit,
+    FolderRemoval,
     KeychainItem,
     Scope,
     SkillLink,
@@ -278,3 +280,15 @@ def test_links_of_two_rows_never_clash_or_merge():
         parts.append(Part(name, f"Add {name}", [step]))
     assert first_clash(parts) is None
     assert combine(parts)[1] == [[0], [1]]
+
+
+def test_a_link_and_a_removal_of_one_skill_clash():
+    link = SkillLink("/w/atlas", "tidy")
+    make = Step("claude_code", Scope.PROJECT, "tidy", mechanism=LINK_SKILL, link=link)
+    removal = FolderRemoval(path="/w/atlas/.claude/skills/tidy", readers=["claude_code"])
+    gone = Step("claude_code", Scope.PROJECT, "tidy", mechanism=REMOVE_FOLDER, removal=removal)
+    parts = [Part("a", "Remove tidy", [gone]), Part("b", "Add tidy", [make])]
+    said = SAME.format(other="Remove tidy", what="folder")
+    assert first_clash(parts) == (said, "b")
+    # A removal takes its own link: one row, no clash.
+    assert first_clash([Part("a", "Remove tidy", [gone, make])]) is None
