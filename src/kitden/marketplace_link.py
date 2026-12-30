@@ -36,7 +36,6 @@ def repo_of(link: str) -> str | None:
     return link if REPO.fullmatch(link) and ".." not in link else None
 
 
-
 def _summary(name_source: str, found: dict[str, dict]) -> dict:
     first = next(iter(found.values()))
     name = first.get("name")
