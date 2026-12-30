@@ -14,6 +14,8 @@ What Kitden does today and what comes next. Ideas and bugs:
 - **Add to no longer lists the Claude app's Code tab:** a skill added there was always refused. Add
   it to Claude Code; a refusal now names a client in words.
 - Accept full GitHub browser links with www, query, fragment, or .git (#423)
+- **A search in a GitHub source forgives a small typing mistake:** `auditr` now finds
+  `agentic-actions-auditor`, after the exact results (#431)
 
 ### 2.2.0
 

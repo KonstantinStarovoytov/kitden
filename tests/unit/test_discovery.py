@@ -947,6 +947,123 @@ def test_github_source_pages_through_every_mcp_file(tmp_path, monkeypatch):
     assert len(reads) == 70, "each file is read once"
 
 
+def typo_source(tmp_path, monkeypatch):
+    """One GitHub source with a plugin list and three skills, two of them spelled "auditor"."""
+    skills = [
+        "skills/agentic-actions-auditor/SKILL.md",
+        "skills/auditor/SKILL.md",
+        "skills/auditr-notes/SKILL.md",
+    ]
+    plugins = {
+        "name": "acme",
+        "plugins": [
+            {"name": "agentic-actions-auditor", "description": "Checks what an agent did."},
+            {"name": "acme-helpers", "description": "Small tools for it and stack workflows."},
+        ],
+    }
+
+    def read(url):
+        if "/commits/" in url:
+            return {"sha": SHA}
+        if "/git/trees/" in url:
+            paths = [*skills, ".claude-plugin/marketplace.json"]
+            return {"tree": [{"path": p, "type": "blob"} for p in paths]}
+        if url.endswith("marketplace.json"):
+            return plugins
+        raise AssertionError(url)
+
+    monkeypatch.setattr(discovery, "read_json", read)
+    source = Discovery(tmp_path)
+    source.add_source("acme/skills")
+    return source
+
+
+def test_github_source_finds_a_name_with_a_small_typo(tmp_path, monkeypatch):
+    source = typo_source(tmp_path, monkeypatch)
+
+    found = source.search("acme/skills", "auditr", "all")
+    # The exact row stays first. The rows found through the typing mistake follow it.
+    assert [(r["name"], r["kind"]) for r in found["results"]] == [
+        ("auditr-notes", "skill"),
+        ("agentic-actions-auditor", "plugin"),
+        ("agentic-actions-auditor", "skill"),
+        ("auditor", "skill"),
+    ]
+    assert found["total"] == 4
+
+    # Every word of the search may carry its own mistake.
+    found = source.search("acme/skills", "actons auditor", "all")
+    assert [r["name"] for r in found["results"]] == ["agentic-actions-auditor"] * 2
+
+    # An exact name still comes before a similar one.
+    assert source.search("acme/skills", "auditor", "all")["results"][0]["name"] == "auditor"
+
+
+@pytest.mark.parametrize("query", ["git", "slack"])
+def test_a_typo_in_a_description_alone_is_not_a_hit(tmp_path, monkeypatch, query):
+    source = typo_source(tmp_path, monkeypatch)
+
+    # "acme-helpers" only has "it" and "stack" in its description.
+    assert [r["name"] for r in source.search("acme/skills", query, "all")["results"]] == []
+
+
+def test_a_typo_search_leaves_the_registry_and_skills_sh_as_they_were(tmp_path, monkeypatch):
+    def read(url):
+        if "api/search" in url:
+            return {
+                "skills": [
+                    {"name": "over-stack", "source": "acme/stack", "installs": 9},
+                    {"name": "myslackpad", "source": "acme/slack", "installs": 3},
+                ]
+            }
+        if "registry.modelcontextprotocol.io" in url:
+            return {
+                "servers": [
+                    {
+                        "server": {
+                            "name": name,
+                            "description": "A server.",
+                            "remotes": [
+                                {"type": "streamable-http", "url": "https://example.com/mcp"}
+                            ],
+                        },
+                        "_meta": {
+                            "io.modelcontextprotocol.registry/official": {"status": "active"}
+                        },
+                    }
+                    for name in ("com.acme/over-stack", "com.acme/myslackpad")
+                ]
+            }
+        raise AssertionError(url)
+
+    monkeypatch.setattr(discovery, "read_json", read)
+    source = Discovery(tmp_path)
+
+    # Both sources answer for themselves: Kitden adds no row and changes no order.
+    found = source.search("skills.sh", "slack", "all")
+    assert [r["name"] for r in found["results"]] == ["over-stack", "myslackpad"]
+    assert found["total"] == 2
+    found = source.search("mcp-registry", "slack", "all")
+    assert [r["name"] for r in found["results"]] == ["com.acme/over-stack", "com.acme/myslackpad"]
+    assert found["total"] == 2
+
+
+@pytest.mark.parametrize(
+    ("query", "name", "fits"),
+    [
+        ("auditr", "auditor", True),
+        ("agenitc", "agentic", True),
+        ("actons auditor", "agentic-actions-auditor", True),
+        ("git", "it", False),
+        ("test", "text", False),
+        ("node", "code", False),
+        ("auditor", "editor", False),
+    ],
+)
+def test_a_short_word_takes_no_typo_and_a_long_one_takes_few(query, name, fits):
+    assert discovery.typo_match(query, name) is fits
+
+
 def fake_github_trees(trees, failing=()):
     def read(url):
         repo = "/".join(url.split("/repos/")[1].split("/")[:2])

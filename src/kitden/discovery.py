@@ -218,12 +218,56 @@ def words_match(query: str, value: str) -> bool:
     return all(word in normalize(value) for word in normalize(query).split())
 
 
+def _spelled_alike(a: str, b: str) -> bool:
+    """True when a few single-letter changes turn `a` into `b`: a wrong, missing or extra
+    letter, or two neighbours swapped. A short word allows fewer, so "git" is never "it"."""
+    longest = max(len(a), len(b))
+    limit = 0 if longest < 5 else 1 if longest < 9 else 2
+    if longest - min(len(a), len(b)) > limit:
+        return False
+    older = None
+    previous = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        current = [i]
+        for j, cb in enumerate(b, 1):
+            best = min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (ca != cb))
+            if older is not None and j > 1 and ca == b[j - 2] and a[i - 2] == cb:
+                best = min(best, older[j - 2] + 1)
+            current.append(best)
+        if min(current) > limit:
+            return False
+        older, previous = previous, current
+    return previous[-1] <= limit
+
+
+def typo_match(query: str, name: str) -> bool:
+    """words_match for a name that also accepts a small typing mistake in one of its words:
+    "auditr" and "actons auditor" both fit "agentic-actions-auditor"."""
+
+    def normalize(text):
+        return re.sub(r"[-_\s]+", " ", text.casefold()).strip()
+
+    words = normalize(name).split()
+    for word in normalize(query).split():
+        # The start of a name word counts too, as a plain search matches part of a word.
+        if not any(_spelled_alike(word, part) for w in words for part in (w, w[: len(word)])):
+            return False
+    return True
+
+
 def rank(query: str, row: dict) -> tuple:
     """Sort key: the exact name, then names that start with the query, plugins before skills,
-    then the most installed. Otherwise the source's own order stays."""
+    then the most installed. Otherwise the source's own order stays. A GitHub row that fits
+    the query only through a small typing mistake comes after every exact row."""
     words = re.sub(r"[-_\s]+", " ", query.casefold()).strip()
     name = re.sub(r"[-_\s]+", " ", row["name"].casefold())
     match = 0 if name == words else 1 if words and name.startswith(words) else 2
+    if (
+        match == 2
+        and "commit" in row
+        and not words_match(query, f"{name} {row.get('description', '')}")
+    ):
+        match = 3
     return (match, row["kind"] != "plugin", -(row.get("installs") or 0))
 
 
@@ -523,7 +567,7 @@ class Discovery:
                 if PurePosixPath(path).name != "SKILL.md":
                     continue
                 name = PurePosixPath(path).parent.name or repo.split("/")[-1]
-                if words_match(query, name):
+                if words_match(query, name) or typo_match(query, name):
                     rows.append(
                         {
                             "name": name,
@@ -570,7 +614,9 @@ class Discovery:
                                 "description": "MCP server from this GitHub source.",
                             }
                         )
-            rows = [r for r in rows if words_match(query, r["name"])]
+            rows = [
+                r for r in rows if words_match(query, r["name"]) or typo_match(query, r["name"])
+            ]
         if kind in ("all", "plugin"):
             manifest_path = next(
                 (
@@ -584,8 +630,9 @@ class Discovery:
                 manifest = read_json(raw_url(repo, commit, manifest_path))
                 for entry in manifest.get("plugins", []):
                     name = entry.get("name", "")
-                    if isinstance(name, str) and words_match(
-                        query, f"{name} {entry.get('description', '')}"
+                    if isinstance(name, str) and (
+                        words_match(query, f"{name} {entry.get('description', '')}")
+                        or typo_match(query, name)
                     ):
                         rows.append(
                             {
@@ -604,7 +651,7 @@ class Discovery:
             elif ".claude-plugin/plugin.json" in paths:
                 manifest = read_json(raw_url(repo, commit, ".claude-plugin/plugin.json"))
                 name = manifest.get("name", repo.split("/")[-1])
-                if words_match(query, str(name)):
+                if words_match(query, str(name)) or typo_match(query, str(name)):
                     rows.append(
                         {
                             "name": name,
