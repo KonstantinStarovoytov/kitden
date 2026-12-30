@@ -10,7 +10,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 ### Not yet released
 
 - **A Kit takes a skill that needs a review:** when another client has other files under that name,
-  the Kit takes the copy its own client loads.
+  the Kit takes the copy its own client loads (#430).
 
 ### 2.2.0
 
