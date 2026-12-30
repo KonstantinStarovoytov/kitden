@@ -455,7 +455,7 @@ Defined once in `style.css`. Scripts use `CALM` from `motion.js`; the spring is 
 | Stagger | 45 ms between blocks | First visit |
 | Busy | spinner after 150 ms, in the button's own place | A button whose work takes a moment |
 | Scan line | shows after 400 ms, 1.6 s calm sweep | A rescan that takes a while |
-| Start line | shows after 1 s; fills from the left as each step of the first scan ends, then fills up and goes; a quiet note under its right end says "Reading Codex and Cursor…" or "Still checking …" | Starting Kitden |
+| Start line | shows after 1 s; fills from the left as each step of the first scan ends, then fills up and goes; a quiet note at the top bar's right end (beside the project in a narrow window) says "Reading Codex and Cursor…" or "Still checking …" | Starting Kitden |
 | `--calm` | `cubic-bezier(.2,.8,.2,1)` | The default curve for Web Animations, and for anything that changes place: a row, block, tile, panel, mark or dragged block going from one spot to another |
 | `--spring` | `linear()` spring that overshoots about 3.4 %; falls back to `cubic-bezier(.3,1.25,.5,1)` | Presses and small parts that scale or turn in place: a press, the chevron, switch knobs, ports, badges, the × of a block in preview and tick draws. Nothing that changes place uses it, but the Kit add cue's dropping sheet |
 

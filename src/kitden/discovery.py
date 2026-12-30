@@ -255,18 +255,44 @@ def typo_match(query: str, name: str) -> bool:
     return True
 
 
+def skills_sh_found(query: str) -> list[dict]:
+    """What skills.sh finds for the query, each skill once. skills.sh does not find
+    "design-review" for "design review" (seen 2026-12-30), so words typed apart are asked
+    joined by "-" too; `rank` then puts the names that fit first. When the second ask fails,
+    the first answer stands."""
+
+    def ask(text: str) -> list[dict]:
+        found = read_json("https://skills.sh/api/search?" + urlencode({"q": text, "limit": 30}))
+        return [r for r in found.get("skills", []) if isinstance(r, dict)]
+
+    rows = ask(query)
+    joined = "-".join(re.split(r"[\s_]+", query))
+    if joined != query:
+        try:
+            more = ask(joined)
+        except (OSError, HTTPException, ValueError):
+            more = []
+        seen = {(r.get("name"), r.get("source")) for r in rows}
+        rows += [r for r in more if (r.get("name"), r.get("source")) not in seen]
+    return rows
+
+
 def rank(query: str, row: dict) -> tuple:
-    """Sort key: the exact name, then names that start with the query, plugins before skills,
-    then the most installed. Otherwise the source's own order stays. A GitHub row that fits
-    the query only through a small typing mistake comes after every exact row."""
+    """Sort key: the exact name, then names that start with the query, then names that have
+    all the words of a query of two or more, in any order; plugins before skills, then the most
+    installed. Otherwise the source's own order stays. A GitHub row that fits the query only
+    through a small typing mistake comes after every exact row."""
     words = re.sub(r"[-_\s]+", " ", query.casefold()).strip()
     name = re.sub(r"[-_\s]+", " ", row["name"].casefold())
-    match = 0 if name == words else 1 if words and name.startswith(words) else 2
-    if (
-        match == 2
-        and "commit" in row
-        and not words_match(query, f"{name} {row.get('description', '')}")
-    ):
+    if name == words:
+        match = 0
+    elif words and name.startswith(words):
+        match = 1
+    elif " " in words and words_match(query, name):
+        match = 2
+    elif "commit" in row and not words_match(query, f"{name} {row.get('description', '')}"):
+        match = 4
+    else:
         match = 3
     return (match, row["kind"] != "plugin", -(row.get("installs") or 0))
 
@@ -707,11 +733,7 @@ class Discovery:
 
     def _one_source_rows(self, source: str, query: str, kind: str) -> list[dict]:
         if source == "skills.sh":
-            data = (
-                read_json("https://skills.sh/api/search?" + urlencode({"q": query, "limit": 30}))
-                if query
-                else {"skills": popular_skills()}
-            )
+            data = {"skills": skills_sh_found(query) if query else popular_skills()}
             rows = (
                 [
                     {

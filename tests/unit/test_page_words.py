@@ -1299,9 +1299,11 @@ def test_the_start_says_what_it_still_reads_and_fills_a_line_as_steps_end():
     # On every (re)connect the page reads where the scan is: steps sent before are lost.
     assert 'events.addEventListener("open", readScan);' in app
     assert 'getJson("/api/progress").then(showScan)' in app
-    # The words appear with the line, never before, and the note hangs below: nothing moves.
+    # The words appear with the line, never before, and the note is in the bar: it covers no
+    # button of the page under it.
     assert '$("#scan-status").textContent = scanning.text;' in app.split("function drawScan")[1]
-    assert re.search(r"\.scan-status \{ position: absolute; top: calc\(100% \+ 6px\);", css)
+    assert ".scan-status { flex: 0 1 auto; min-width: 0; margin-left: auto;" in css
+    assert ".scan-status:empty { display: none; }" in css
     assert ".topbar.scanning:not(.progress)::after { transform: none; opacity: 0.6; }" in css
     assert "const SCAN_LINE_DELAY_MS = 1000;" in app
     assert "transform: scaleX(var(--scan-done, 0)); transform-origin: left;" in css

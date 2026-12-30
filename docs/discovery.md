@@ -22,7 +22,10 @@ Opening skills.sh loads its public all-time leaderboard, ordered by reported ins
 (checked 2026-10-29). If the leaderboard format changes, enter a search to continue.
 Opening other catalogs loads an initial selection. Switching sources or filters reloads it.
 Search results stay visible while an item opens in the adjacent details panel. Search starts
-after a short typing pause (three characters), or with Search. Exact names rank first. In a
+after a short typing pause (three characters), or with Search. Exact names rank first, then
+names that start with the search, then, for two or more words, names that have them all in any
+order. skills.sh does not find `design-review` for `design review` (seen 2026-12-30), so Kitden
+asks it a second time with the words joined by `-` and shows both answers as one list. In a
 GitHub source, a name with a small typing mistake is found too, so `auditr` finds
 `agentic-actions-auditor`; these rows come after the exact ones. A mistake in a description
 alone is not a match.

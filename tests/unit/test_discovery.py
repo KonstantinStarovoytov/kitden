@@ -12,6 +12,7 @@ from email.message import Message
 from http.client import IncompleteRead
 from pathlib import Path
 from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from starlette.testclient import TestClient
@@ -87,6 +88,61 @@ def skill_source(monkeypatch):
 def test_only_known_https_catalog_hosts_and_redirects_are_read(url):
     with pytest.raises(ValueError):
         checked_url(url)
+
+
+def _skill(name, repo, installs):
+    return {"name": name, "source": repo, "installs": installs}
+
+
+def test_words_typed_apart_find_the_skill_named_with_a_hyphen(tmp_path, monkeypatch):
+    # skills.sh answers "design review" with popular skills and no "design-review".
+    answers = {
+        "design review": [_skill("web-design-guidelines", "a/b", 1000000)],
+        "design-review": [
+            _skill("design-review", "c/d", 6500),
+            _skill("web-design-guidelines", "a/b", 1000000),
+            _skill("my-design-review", "e/f", 9),
+        ],
+    }
+    asked = []
+
+    def read(url):
+        text = parse_qs(urlsplit(url).query)["q"][0]
+        asked.append(text)
+        return {"skills": answers[text]}
+
+    monkeypatch.setattr(discovery, "read_json", read)
+    found = Discovery(tmp_path).search("skills.sh", "design review", "skill")
+    assert asked == ["design review", "design-review"]
+    # The exact name, then a name with both words, then the rest; each skill once.
+    names = [r["name"] for r in found["results"]]
+    assert names == ["design-review", "my-design-review", "web-design-guidelines"]
+
+
+def test_one_word_and_a_hyphened_name_ask_skills_sh_once(tmp_path, monkeypatch):
+    asked = []
+
+    def read(url):
+        asked.append(parse_qs(urlsplit(url).query)["q"][0])
+        return {"skills": []}
+
+    monkeypatch.setattr(discovery, "read_json", read)
+    source = Discovery(tmp_path)
+    source.search("skills.sh", "tidy", "skill")
+    source.search("skills.sh", "design-review", "skill")
+    assert asked == ["tidy", "design-review"]
+
+
+@pytest.mark.parametrize("error", [OSError("offline"), IncompleteRead(b"")])
+def test_a_failed_second_ask_keeps_the_first_answer(tmp_path, monkeypatch, error):
+    def read(url):
+        if "design-review" in url:
+            raise error
+        return {"skills": [_skill("web-design-guidelines", "a/b", 5)]}
+
+    monkeypatch.setattr(discovery, "read_json", read)
+    found = Discovery(tmp_path).search("skills.sh", "design review", "skill")
+    assert [r["name"] for r in found["results"]] == ["web-design-guidelines"]
 
 
 def test_sources_persist_without_a_client_settings_write(tmp_path):
