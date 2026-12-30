@@ -22,7 +22,6 @@ from kitden.gateways import data_dir
 from kitden.local_gateway.settings import load_settings
 from kitden.mcp_server import create_server
 from kitden.views.inventory import build_inventory, default_adapters
-from kitden.views.library import KINDS
 from kitden.web.app import create_app
 from tests.conftest import make_home, write_cursor_fixture_state
 from tests.unit.test_api_changes import FakeClaude
@@ -272,9 +271,16 @@ def _demo_outputs(home) -> list[str]:
             ]:
                 get(path + query)
             get("/api/findings" + (f"?project={quote(project['path'])}" if project else ""))
-        for kind in KINDS:
+        for path in (
+            "/api/library-list",
+            "/api/library-map",
+            "/api/library-offers",
+            "/api/map",
+            "/api/gateway-view",
+            "/api/market-servers",
+        ):
             for project in [None, projects[0]]:
-                get(f"/api/library?kind={kind}" + (f"&project={project['id']}" if project else ""))
+                get(path + (f"?project={project['id']}" if project else ""))
         for project in [None, projects[0]]:
             where = f"&project={project['id']}" if project else ""
             get(f"/api/library-list?kind=plugin&show=diff{where}")
