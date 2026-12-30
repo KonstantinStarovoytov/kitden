@@ -284,6 +284,9 @@ PROJECT_BUILT_IN = "Kitden turns a built-in skill off for all projects, not for 
 NEW_LOCAL_FILE = (
     "Kitden creates .claude/settings.local.json in {folder}. If git lists it, add it to .gitignore."
 )
+# A folder in `permissions.additionalDirectories` is open to the session's file tools
+# (checked 2026-12-30, https://code.claude.com/docs/en/permissions).
+SHARED_FOLDER = "Claude Code sessions of {folder} may read .claude/kitden-shared without asking."
 # A project in a subfolder of a repository: its rule goes in the root's local file, which Claude
 # Code reads in every folder of that repository (checked 2026-10-27, same page).
 REPO_RULE = (

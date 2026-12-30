@@ -21,6 +21,7 @@ from kitden.views.words import (
     REPO_RULE,
     REPO_RULE_OUT,
     ROUTE_WORDS,
+    SHARED_FOLDER,
     STATE_WORDS,
     UNCHANGED,
 )
@@ -2835,6 +2836,9 @@ def test_the_last_skill_rule_notes_say_what_they_do():
     assert NEW_LOCAL_FILE == (
         "Kitden creates .claude/settings.local.json in {folder}. If git lists it, add it to "
         ".gitignore."
+    )
+    assert SHARED_FOLDER == (
+        "Claude Code sessions of {folder} may read .claude/kitden-shared without asking."
     )
     assert REPO_RULE == (
         "Claude Code keeps this rule in {folder}'s local settings, so it holds in all of {folder}."

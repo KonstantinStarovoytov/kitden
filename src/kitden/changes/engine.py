@@ -35,6 +35,16 @@ from kitden.changes.copy_folder import (
     remove_folder,
 )
 from kitden.changes.json_splice import ABSENT, PRESENT, UnrecognizedFormatError, same_value
+from kitden.changes.shared_folder import (
+    link_of,
+    linked,
+    move,
+    ours,
+    previews,
+    refusal,
+    reverse,
+    wrong,
+)
 from kitden.gateways import data_dir
 from kitden.local_gateway import keychain
 from kitden.local_gateway.keychain import KeychainError
@@ -47,6 +57,7 @@ from kitden.model import (
     FolderRemoval,
     KeychainItem,
     Scope,
+    SkillLink,
     Step,
 )
 from kitden.redact import masked_command, redact
@@ -59,7 +70,7 @@ if TYPE_CHECKING:
 EDITORS = {"json": json_splice, "toml": toml_edit}
 CLIENT_CLI = "client_cli"
 # A step that copies a skill folder has mechanism model.COPY_FOLDER; one that removes a skill
-# folder has model.REMOVE_FOLDER.
+# folder has model.REMOVE_FOLDER; one that makes or takes a skill's link has model.LINK_SKILL.
 
 Runner = Callable[[list[str], str | None], CommandResult]
 # The home folder and the folders a change may write in (see `writable_roots`).
@@ -177,15 +188,19 @@ def _places(step: Step) -> list[str]:
         step.copy.target if step.copy is not None else None,
         step.removal.path if step.removal is not None else None,
     ]
+    if step.link is not None:
+        places += [step.link.path, step.link.settings]
     return [p for p in places if p]
 
 
 def step_path(step: Step) -> str | None:
-    """Where a step writes: the file, the copied or the removed folder."""
+    """Where a step writes: the file, the copied or the removed folder, the link."""
     if step.edit is not None:
         return step.edit.path
     if step.removal is not None:
         return step.removal.path
+    if step.link is not None:
+        return step.link.path
     return step.copy.target if step.copy is not None else None
 
 
@@ -363,8 +378,8 @@ def _edit_record(edit: FileEdit | None) -> dict | None:
     }
 
 
-def _fields(part: FolderCopy | FolderRemoval | None) -> dict | None:
-    """A folder copy or folder removal as a record; read back with `X(**r)`."""
+def _fields(part: FolderCopy | FolderRemoval | SkillLink | None) -> dict | None:
+    """A folder copy, folder removal or skill link as a record; read back with `X(**r)`."""
     return None if part is None else dict(part.__dict__)
 
 
@@ -396,6 +411,7 @@ def _record(change: Change) -> dict:
                 "edit": _edit_record(step.edit),
                 "copy": _fields(step.copy),
                 "removal": _fields(step.removal),
+                "link": _fields(step.link),
                 "keychain": _keychain_record(step.keychain),
                 "reaches": step.reaches,
             }
@@ -445,6 +461,8 @@ def _from_record(record: dict) -> Change:
         copy = FolderCopy(**c) if c is not None else None
         r = raw.get("removal")
         removal = FolderRemoval(**r) if r is not None else None
+        k = raw.get("link")
+        link = SkillLink(**k) if k is not None else None
         steps.append(
             Step(
                 client=raw["client"],
@@ -453,6 +471,7 @@ def _from_record(record: dict) -> Change:
                 edit=edit,
                 copy=copy,
                 removal=removal,
+                link=link,
                 mechanism=raw["mechanism"],
                 command=raw["command"],
                 undo_command=raw.get("undo_command"),
@@ -537,6 +556,7 @@ class Engine:
             self._check_places(steps, *self.roots())
         self._preview_copies([s for s in steps if s.copy is not None])
         self._preview_removals([s for s in steps if s.removal is not None])
+        self._preview_links([s.link for s in steps if s.link is not None])
         self._preview_keychain(action, steps)
         targets: list[tuple[str, tuple]] = []
         for step in steps:
@@ -660,6 +680,15 @@ class Engine:
                 raise ChangeRefusedError(f"{step.name}: {error}") from None
             removal.masked_diff = "\n".join(f"-{f}" for f in files)
 
+    def _preview_links(self, links: list[SkillLink]) -> None:
+        """Read each link's folder and settings. One that is already as wanted is fine: Apply
+        still puts the settings and the `.gitignore` right."""
+        for link in links:
+            if reason := refusal(link):
+                raise ChangeRefusedError(f"{reason}; nothing is changed")
+        for link, diff in zip(links, previews(links), strict=True):
+            link.masked_diff = diff
+
     def cancel(self, change_id: str) -> Change:
         """Cancel a previewed change. The secrets typed for it go: Keychain values are cleared,
         and new entries keep only what `redact` lets through."""
@@ -754,8 +783,8 @@ class Engine:
         return self._first_stale(change, current)
 
     def _first_stale(self, change: Change, current: dict[str, bytes | None]) -> str | None:
-        """The first file, folder to copy or folder to remove that changed since the preview.
-        `current` holds each file's bytes as read now."""
+        """The first file, folder to copy or folder to remove that changed since the preview, or
+        link that can no longer be made or taken. `current` holds each file's bytes as read now."""
         for step in change.steps:
             if step.edit is not None and (reason := self._stale(step, current[step.edit.path])):
                 return reason
@@ -765,6 +794,9 @@ class Engine:
         for step in change.steps:
             if step.removal is not None and (reason := self._stale_removal(step)):
                 return reason
+        for step in change.steps:
+            if step.link is not None and (reason := refusal(step.link)):
+                return f"{reason}; review the change again"
         return None
 
     def _apply(self, change: Change) -> Change:
@@ -773,6 +805,8 @@ class Engine:
         file_steps = [s for s in change.steps if s.edit is not None]
         copy_steps = [s for s in change.steps if s.copy is not None]
         removal_steps = [s for s in change.steps if s.removal is not None]
+        link_steps = [s for s in change.steps if s.link is not None]
+        link_steps.sort(key=lambda s: s.skill_link.take)  # all makes, then all takes
         current = {step.file_edit.path: _read(step.file_edit.path) for step in file_steps}
         reason = self._first_stale(change, current)
         if reason:
@@ -782,7 +816,7 @@ class Engine:
             self._log(change)
             return change
 
-        self._back_up(change.id, file_steps, current)
+        self._back_up(change, current)
         self.store.prune()
         change.move_to(ChangeState.APPLYING)
         change.applied_order = 1 + max((c.applied_order for c in self.changes.values()), default=0)
@@ -799,6 +833,7 @@ class Engine:
         ran: list[Step] = []
         copied: list[Step] = []
         removed: list[Step] = []
+        moved: list[SkillLink] = []
         stored: list[KeychainItem] = []
         at: Step | None = None  # the step being made or checked
         try:
@@ -828,7 +863,7 @@ class Engine:
                     # previewed; a file Kitden has not written yet is restored to them.
                     if path not in written:
                         current[path] = fresh
-                        self._back_up(change.id, file_steps, current)
+                        self._back_up(change, current)
                     if reason := self._stale(step, fresh):
                         raise _ApplyError(reason)
                     working[path] = fresh
@@ -841,8 +876,29 @@ class Engine:
             for step in file_steps:
                 at = step
                 self._verify(step, step.file_edit.after, expected[step.file_edit.path])
+            # Links last: an edit refuses a file that changed since its preview, and a link
+            # may change the local settings.
+            for step in link_steps:
+                at = step
+                path = step.skill_link.settings
+                if path not in current:
+                    current[path] = _read(path)
+                    self._back_up(change, current)
+            for step in link_steps:
+                at = step
+                link = step.skill_link
+                if reason := refusal(link):
+                    raise _ApplyError(f"{reason}.")
+                if linked(link) == link.take:
+                    moved.append(link)  # first: one that fails halfway is taken back too
+                self._move(link)
+                tick(step)
+            for step in link_steps:
+                at = step
+                if reason := wrong(step.skill_link):
+                    raise _ApplyError(f"{reason}.")
         except Exception as error:  # noqa: BLE001 - any error must be taken back
-            lost = self._roll_back(current, ran, copied, removed, stored)
+            lost = self._roll_back(current, ran, copied, removed, moved, stored)
             try:
                 self._mark_secret(change, file_steps)
             except Exception:  # noqa: BLE001 - when unsure, the backups count as secret
@@ -870,14 +926,28 @@ class Engine:
         self._finish(change)
         return change
 
-    def _back_up(
-        self, change_id: str, file_steps: list[Step], current: dict[str, bytes | None]
-    ) -> None:
-        """Save each file's bytes as the change's backup, which Undo restores."""
-        saved = self.store.backup(change_id, current)
-        for step in file_steps:
-            copy = saved[step.file_edit.path]
-            step.file_edit.backup_path = str(copy) if copy else None
+    def _back_up(self, change: Change, current: dict[str, bytes | None]) -> None:
+        """Save each file's bytes as the change's backup. Undo restores an edited file from it;
+        a link's settings are in it only once `current` holds them."""
+        saved = self.store.backup(change.id, current)
+        for step in change.steps:
+            if step.edit is not None:
+                copy = saved[step.edit.path]
+                step.edit.backup_path = str(copy) if copy else None
+            if step.link is not None:
+                copy = saved.get(step.link.settings)
+                step.link.backup_path = str(copy) if copy else None
+
+    def _move(self, link: SkillLink) -> None:
+        """Make or take a link; `refusal` was asked just before. Tells `on_write` when the
+        settings file changed."""
+        before = _read(link.settings)
+        try:
+            move(link)
+        finally:
+            after = _read(link.settings)
+            if after != before:
+                self.on_write(link.settings, _sha(after))
 
     def _roll_back(
         self,
@@ -885,11 +955,22 @@ class Engine:
         ran: list[Step],
         copied: list[Step],
         removed: list[Step],
+        moved: list[SkillLink],
         stored: list[KeychainItem],
     ) -> list[str]:
         """Take back what a failed Apply did. Returns a sentence for each thing that could not
         be put back; a failure of one action never stops the others."""
         lost: list[str] = []
+        for link in reversed(moved):
+            if link.take and linked(link):
+                continue  # it was not taken: a person's own link stays
+            try:
+                back = reverse(link)
+                if reason := refusal(back):
+                    raise _ApplyError(reason)
+                self._move(back)
+            except Exception:  # noqa: BLE001
+                lost.append(f"{link.path} is not as it was before.")
         # A step with an inverse command is taken back by that command (an install leaves
         # more than the file behind); then every other file gets its original bytes.
         by_command = _command_paths(ran)
@@ -1129,6 +1210,28 @@ class Engine:
                 continue
             return self._blocked(change, reason)
 
+        # The links go back from what the disk holds now, never from a backup. A skill copied
+        # before Kitden made links may have one since: it goes with the copy.
+        link_steps = [s for s in change.steps if s.link is not None]
+        links = {s.skill_link.path: reverse(s.skill_link) for s in link_steps}
+        for step in copies:
+            link = link_of(step.folder_copy.target) if step.folder_copy.project else None
+            if link is not None and linked(link):
+                links.setdefault(link.path, reverse(link))
+        # A person's own link where Kitden's would go back stays, and never stops the rest.
+        links = {
+            path: link
+            for path, link in links.items()
+            if link.take or not linked(link) or ours(link)
+        }
+        for link in links.values():
+            try:
+                reason = refusal(link) if wrong(link) else None
+            except OSError:
+                reason = f"{link.path} cannot be read"
+            if reason:
+                return self._blocked(change, f"{reason}, so nothing was changed")
+
         # The Keychain is checked first: if it cannot be reached, nothing else changes. The
         # items the change created are deleted last, once the files read back as before, so a
         # blocked Undo leaves no setting naming a deleted item. An item the change only updated
@@ -1190,6 +1293,21 @@ class Engine:
                     self._write(path, old)
         for path, data in plans.items():
             self._write(path, data)
+        # After the files: old bytes may lack the folder's string, or hold one no link needs. So
+        # each link runs, also one already as wanted. All makes, then all takes.
+        for link in sorted(links.values(), key=lambda link: link.take):
+            try:
+                if reason := refusal(link):
+                    if wrong(link):
+                        return self._blocked(change, f"{reason}. Try Undo again after that.")
+                    continue
+                self._move(link)
+            except (OSError, RefusedWriteError, UnicodeDecodeError, UnrecognizedFormatError):
+                return self._blocked(
+                    change, f"{link.path} could not be set as it was before. Try Undo again."
+                )
+        for step in link_steps:
+            tick(step)
         for step in change.steps:
             if step.edit and not same_value(
                 _value(step.edit, _read(step.edit.path)), step.edit.before
@@ -1199,6 +1317,9 @@ class Engine:
                 raise RuntimeError(f"{step.copy.target}: undo did not remove the copy")
             if step.removal and digest(step.removal.path) != step.removal.content_hash:
                 raise RuntimeError(f"{step.removal.path}: undo did not copy the folder back")
+        for link in links.values():
+            if reason := wrong(link):
+                raise RuntimeError(f"{reason}: undo did not set the link as it was")
         for item in reversed(created):
             try:
                 keychain.delete(item.ref, run=self._security())
@@ -1237,6 +1358,9 @@ class Engine:
         places = [s.edit.path for s in change.steps if s.edit is not None]
         places += [s.copy.target for s in change.steps if s.copy is not None]
         places += [s.removal.path for s in change.steps if s.removal is not None]
+        for step in change.steps:
+            if step.link is not None:
+                places += [step.link.path, step.link.settings]
         items = [f"{i.server}/{i.key}" for s in change.steps for i in s.keychain]
         if items:
             places.append(f"the {secret_store_name()} items {', '.join(items)}")

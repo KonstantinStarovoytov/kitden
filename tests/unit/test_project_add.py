@@ -1,6 +1,7 @@
 """Adding a skill or a plugin into one project: the project place, verify, Undo."""
 
 import json
+import os
 import shutil
 from contextlib import contextmanager
 
@@ -10,7 +11,7 @@ from starlette.testclient import TestClient
 from kitden.clients.base import same_place
 from kitden.discovery import Discovery, row_key
 from kitden.views.inventory import build_inventory
-from kitden.views.words import CODEX_PROJECT, PROJECT_TRUST, SHARED_PLACE
+from kitden.views.words import CODEX_PROJECT, PROJECT_TRUST, SHARED_FOLDER, SHARED_PLACE
 from kitden.web.app import create_app
 from tests.conftest import make_home, write_cursor_fixture_state
 from tests.unit.test_api_kits import outside_kitden
@@ -754,3 +755,131 @@ def test_the_pair_answer_says_what_the_project_cannot_take(tmp_path):
         assert applied["state"] == "verified", applied.get("error")
         assert compared(page, atlas) == (True, {}, {"superpowers": CODEX_PROJECT})
         assert _said(preview(page, atlas, [old])) == changed
+
+
+def _repo(home, folder="work/website"):
+    """That project as a repository's main folder."""
+    root = home / folder
+    (root / ".git").mkdir()
+    return root
+
+
+def _links(root):
+    skills = root / ".claude/kitden-shared/.claude/skills"
+    return sorted(p.name for p in skills.iterdir()) if skills.is_dir() else []
+
+
+def _verb(client, change, verb):
+    return client.post(f"/api/changes/{change['id']}/{verb}", headers=POST).json()
+
+
+def test_a_skill_added_to_a_repository_gets_its_link_and_undo_takes_it(client):
+    root = _repo(client.home)
+    params = {"skill": TIDY, "project": pid(client, str(root))}
+    change = _preview(client, "skill.install", ["claude_code"], params).json()
+    assert [(s["mechanism"], s["name"]) for s in change["steps"]] == [
+        ("copy_folder", "tidy"),
+        ("link_skill", "tidy"),
+    ]
+    assert change["target"]["project"] == str(root)
+    assert {"note": SHARED_FOLDER.format(folder="website")} in change["after"]
+    assert _verb(client, change, "apply")["state"] == "verified"
+    assert _links(root) == ["tidy"]
+    rows = _items(client, "skill", pid(client, str(root)), group_key="project")
+    assert [r["name"] for r in rows].count("tidy") == 1  # Kitden's own scan sees one copy
+    assert _verb(client, change, "undo")["state"] == "undone"
+    assert not (root / ".claude/kitden-shared").exists()
+
+
+def test_two_skills_in_the_tray_and_two_removes_in_the_tray(client):
+    root = _repo(client.home)
+    place = pid(client, str(root))
+
+    def row(name, kind, targets, params):
+        return {"id": name, "kind": kind, "title": name, "targets": targets, "params": params}
+
+    adds = [
+        row(n, "skill.install", [{"client": "claude_code"}], {"skill": skill, "project": place})
+        for n, skill in (("tidy", TIDY), ("docker-expert", "docker-expert@skills"))
+    ]
+    made = client.post("/api/batch/preview", json={"requests": adds}, headers=POST).json()
+    assert _verb(client, made, "apply")["state"] == "verified"
+    assert _links(root) == ["docker-expert", "tidy"]
+    items = client.get("/api/items?client=claude_code&kind=skill").json()
+    ids = {i["name"]: i["id"] for i in items if i.get("project") == str(root)}
+    gone = [row(n, "skill.remove", [{"item": ids[n]}], {}) for n in ("tidy", "docker-expert")]
+    out = client.post("/api/batch/preview", json={"requests": gone}, headers=POST).json()
+    assert _verb(client, out, "apply")["state"] == "verified"
+    assert not (root / ".claude/kitden-shared").exists()
+    assert _verb(client, out, "undo")["state"] == "undone"
+    assert _links(root) == ["docker-expert", "tidy"]
+
+
+@pytest.mark.parametrize(
+    "why",
+    [
+        "no git",
+        "worktree",
+        "bad json",
+        "not a list",
+        "hard link",
+        "foreign folder",
+        "linked skills",
+    ],
+)
+def test_where_kitden_cannot_link_the_add_is_the_ordinary_add(client, why):
+    root = client.home / "work/website"
+    local, inside = root / ".claude/settings.local.json", root / ".claude"
+    inside.mkdir(exist_ok=True)
+    if why == "worktree":
+        (root / ".git").write_text("gitdir: /elsewhere/.git/worktrees/website\n")
+    elif why != "no git":
+        (root / ".git").mkdir()
+    if why == "bad json":
+        local.write_text("{ // mine\n}")
+    elif why == "not a list":
+        local.write_text('{"permissions": {"additionalDirectories": "x"}}')
+    elif why == "hard link":
+        (root / "twin.json").write_text("{}")
+        local.unlink(missing_ok=True)
+        os.link(root / "twin.json", local)
+    elif why == "foreign folder":
+        (inside / "kitden-shared").mkdir()
+    elif why == "linked skills":
+        if (inside / "skills").exists():
+            shutil.rmtree(inside / "skills")
+        (root / "own-skills").mkdir()
+        (inside / "skills").symlink_to(root / "own-skills")
+    before = local.read_bytes() if local.exists() else None
+    params = {"skill": TIDY, "project": pid(client, str(root))}
+    change = _preview(client, "skill.install", ["claude_code"], params).json()
+    assert [s["mechanism"] for s in change["steps"]] == ["copy_folder"]
+    assert not any("kitden-shared" in (a.get("note") or "") for a in change["after"])
+    assert _verb(client, change, "apply")["state"] == "verified"
+    assert (local.read_bytes() if local.exists() else None) == before
+
+
+def test_undo_of_a_rule_made_before_the_first_link_still_works(client):
+    root = _repo(client.home)
+    local, place = root / ".claude/settings.local.json", pid(client, str(root))
+    items = client.get("/api/items?client=claude_code&kind=skill").json()
+    style = next(i for i in items if i["name"] == "site-style" and i["project"] == str(root))
+    row = {
+        "id": "r1",
+        "kind": "skill.rule",
+        "title": "Turn it off",
+        "targets": [{"client": "claude_code", "item": style["id"]}],
+        "params": {"scope": "project", "off": True, "project": place},
+    }
+    rule = client.post("/api/batch/preview", json={"requests": [row]}, headers=POST).json()
+    assert _verb(client, rule, "apply")["state"] == "verified"
+    assert json.loads(local.read_text())["skillOverrides"] == {"site-style": "off"}
+    params = {"skill": TIDY, "project": place}
+    add = _preview(client, "skill.install", ["claude_code"], params).json()
+    assert _verb(client, add, "apply")["state"] == "verified"
+    shared = [f"{root}/.claude/kitden-shared"]
+    assert json.loads(local.read_text())["permissions"]["additionalDirectories"] == shared
+    assert _verb(client, rule, "undo")["state"] == "undone"
+    left = json.loads(local.read_text())
+    assert "site-style" not in left.get("skillOverrides", {})
+    assert left["permissions"]["additionalDirectories"] == shared

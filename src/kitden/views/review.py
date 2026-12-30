@@ -16,6 +16,7 @@ from pathlib import Path
 
 from kitden.changes.actions import GATEWAY_MOVE, PLUGIN_INSTALL
 from kitden.changes.engine import step_readers
+from kitden.changes.shared_folder import listed
 from kitden.clients.base import PLUGIN_DISABLE, PLUGIN_ENABLE, PLUGIN_REMOVE, REMOVE_DIRECT
 from kitden.model import Change, Item, Scope, Step
 from kitden.system import secret_store_name
@@ -25,7 +26,9 @@ from kitden.views.words import (
     APP_WRITES_BACK,
     KEYCHAIN_UNDO,
     KEYCHAIN_UNDO_MANY,
+    NEW_LOCAL_FILE,
     REMOVE_NOTE,
+    SHARED_FOLDER,
     join_words,
 )
 
@@ -69,6 +72,7 @@ def step_project(step: Step, projects: list[str]) -> str | None:
             (step.edit and step.edit.path)
             or (step.copy and step.copy.target)
             or (step.removal and step.removal.path)
+            or (step.link and step.link.path)
         )
         return _holder(place, projects) if place else None
     return None
@@ -167,6 +171,22 @@ def app_notes(action: str, items: list[Item]) -> list[dict]:
         return []
     found = dict.fromkeys((i.name, i.app) for i in items if i.app)
     return [{"note": APP_WRITES_BACK.format(name=name, app=app)} for name, app in found]
+
+
+def link_notes(change: Change) -> list[dict]:
+    """What a project's first link opens, once per project: its sessions may read the shared
+    folder, and its local settings file is new when it is not there. Nothing once the settings
+    name the folder."""
+    made = {s.link.project: s.link for s in change.steps if s.link and not s.link.take}
+    notes = []
+    for project, link in made.items():
+        if listed(project):
+            continue
+        folder = Path(project).name
+        notes.append({"note": SHARED_FOLDER.format(folder=folder)})
+        if not Path(link.settings).exists():
+            notes.append({"note": NEW_LOCAL_FILE.format(folder=folder)})
+    return notes
 
 
 def mark_reach(change: Change, inventory, item: Item | None, cursor_imports: bool) -> None:

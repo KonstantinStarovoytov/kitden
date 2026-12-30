@@ -9,6 +9,7 @@ import pytest
 from kitden.changes.json_splice import ABSENT
 from kitden.gateways import data_dir
 from kitden.model import (
+    LINK_SKILL,
     Change,
     ChangeState,
     FileEdit,
@@ -18,11 +19,18 @@ from kitden.model import (
     ItemKind,
     Project,
     Scope,
+    SkillLink,
     Source,
     SourceKind,
     Step,
 )
-from kitden.views.changes_view import _map, change_entries, chat_reach
+from kitden.views.changes_view import (
+    _map,
+    _skill_steps,
+    _technical,
+    change_entries,
+    chat_reach,
+)
 from tests.unit.test_api_batch import (
     POST,
     _apply,
@@ -649,3 +657,11 @@ def test_a_verified_time_kitden_cannot_read_gives_the_link_only():
     change = _change("skill.rule", [_skill_rule("deploy")])
     lines = _lines(change, ("verified", "not a time"))
     assert _offer([change], lines)[MADE] == (None, True)
+
+
+def test_the_link_of_an_added_skill_is_no_second_skill():
+    link = SkillLink(SITE, "deploy", backup_path="/b/0-settings.local.json")
+    step = Step("claude_code", Scope.PROJECT, "deploy", mechanism=LINK_SKILL, link=link)
+    change = _change("skill.install", [_copy_step("deploy", SITE), step])
+    assert _skill_steps(change) == [("skill.install", change.steps[0])]
+    assert _technical([], change, None)["backups"] == ["/b/0-settings.local.json"]

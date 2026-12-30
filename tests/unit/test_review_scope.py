@@ -3,7 +3,9 @@
 
 import pytest
 
+from kitden.changes.shared_folder import move
 from kitden.model import (
+    LINK_SKILL,
     Change,
     Client,
     ClientStatus,
@@ -14,14 +16,21 @@ from kitden.model import (
     ItemKind,
     KeychainItem,
     Scope,
+    SkillLink,
     Source,
     SourceKind,
     Step,
 )
 from kitden.views import after
 from kitden.views.inventory import Inventory
-from kitden.views.review import change_target, step_project, undo_note
-from kitden.views.words import KEYCHAIN_UNDO, KEYCHAIN_UNDO_MANY, REMOVE_NOTE
+from kitden.views.review import change_target, link_notes, step_project, undo_note
+from kitden.views.words import (
+    KEYCHAIN_UNDO,
+    KEYCHAIN_UNDO_MANY,
+    NEW_LOCAL_FILE,
+    REMOVE_NOTE,
+    SHARED_FOLDER,
+)
 
 # macOS words and `security` command lines; Linux has its own tests.
 pytestmark = pytest.mark.usefixtures("as_mac")
@@ -291,3 +300,36 @@ def test_on_linux_the_undo_note_names_the_keyring(tmp_path, system):
     step.keychain = [KeychainItem(server="github", key="TOKEN", existed=True)]
     change = Change(action="gateway.keychain", steps=[step])
     assert undo_note(change) == "After Undo, github/TOKEN in your keyring keeps its new value."
+
+
+def test_a_link_step_is_in_its_project():
+    link = SkillLink("/w/atlas", "tidy")
+    step = Step("claude_code", Scope.PROJECT, "tidy", mechanism=LINK_SKILL, link=link)
+    assert step_project(step, ["/w/atlas", "/w/other"]) == "/w/atlas"
+
+
+def test_the_first_link_of_a_project_says_what_it_opens(tmp_path):
+    root = tmp_path.resolve() / "atlas"
+    (root / ".claude").mkdir(parents=True)
+
+    def change(*links):
+        steps = [Step("claude_code", Scope.PROJECT, x.name, link=x) for x in links]
+        return Change("skill.install", steps=steps)
+
+    one, two = SkillLink(str(root), "a"), SkillLink(str(root), "b")
+    said = [n["note"] for n in link_notes(change(one, two))]
+    assert said == [SHARED_FOLDER.format(folder="atlas"), NEW_LOCAL_FILE.format(folder="atlas")]
+    beta = tmp_path.resolve() / "beta"
+    (beta / ".claude").mkdir(parents=True)
+    said = [n["note"] for n in link_notes(change(one, SkillLink(str(beta), "a")))]
+    assert said == [
+        SHARED_FOLDER.format(folder="atlas"),
+        NEW_LOCAL_FILE.format(folder="atlas"),
+        SHARED_FOLDER.format(folder="beta"),
+        NEW_LOCAL_FILE.format(folder="beta"),
+    ]
+    (root / ".claude/settings.local.json").write_text("{}")
+    assert [n["note"] for n in link_notes(change(one))] == [SHARED_FOLDER.format(folder="atlas")]
+    move(one)
+    assert link_notes(change(two)) == []
+    assert link_notes(change(SkillLink(str(root), "a", take=True))) == []

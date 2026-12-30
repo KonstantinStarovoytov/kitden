@@ -173,7 +173,7 @@ def _technical(steps: list[dict], change: Change | None, error: str | None) -> d
     paths = list(dict.fromkeys(s["path"] for s in steps if s.get("path")))
     backups, commands = [], []
     for step in change.steps if change else []:
-        for part in (step.edit, step.removal):
+        for part in (step.edit, step.removal, step.link):
             if part is not None and part.backup_path:
                 backups.append(part.backup_path)
         if step.command:
@@ -228,12 +228,15 @@ def _kinds(action: str, rows: list[dict] | None, count: int) -> list[str]:
 
 def _skill_steps(change: Change) -> list[tuple[str, Step]]:
     """The steps that change a skill list, with their kind. A plugin's key in a project
-    (`enabledPlugins`) names no skill, so it is not one."""
+    (`enabledPlugins`) names no skill, so it is not one. The link of a skill goes with the
+    skill's own step."""
     kinds = _kinds(change.action, change.rows, len(change.steps))
     return [
         (kind, step)
         for kind, step in zip(kinds, change.steps, strict=True)
-        if kind in SKILL_KINDS and not (step.edit and step.edit.key[:1] == ("enabledPlugins",))
+        if kind in SKILL_KINDS
+        and step.link is None
+        and not (step.edit and step.edit.key[:1] == ("enabledPlugins",))
     ]
 
 

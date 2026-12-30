@@ -251,7 +251,7 @@ from kitden.views.match import library_card, skill_places
 from kitden.views.overview import overview
 from kitden.views.project_rows import ProjectRow, own_rule_paths, project_rows, row_dict
 from kitden.views.restarts_view import pending_restarts
-from kitden.views.review import app_notes, change_target, mark_reach, undo_note
+from kitden.views.review import app_notes, change_target, link_notes, mark_reach, undo_note
 from kitden.views.setup_server import (
     enable_steps,
     is_moved_entry,
@@ -347,7 +347,7 @@ async def event_lines(
 
 
 def _step_diff(step) -> str:
-    part = step.edit or step.copy or step.removal
+    part = step.edit or step.copy or step.removal or step.link
     return part.masked_diff if part else ""
 
 
@@ -2178,6 +2178,7 @@ def create_app(
         )
         # A server a Mac app runs may come back: a note, never a refusal.
         after += app_notes(change.action, built.items)
+        after += link_notes(change)
         # The review's first sentence: where the steps go (also for the project picked at the
         # top, which may have its own definition of what changes), and what Undo cannot bring
         # back.

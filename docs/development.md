@@ -311,7 +311,7 @@ the client starts it, with the client's signal, but not the client's own session
 | 9 | Remove a skill; Undo: its folder is back | test | `tests/unit/test_remove_skill.py::test_removing_a_skill_backs_it_up_and_undo_copies_it_back`; a client loads a skill only from its folder |
 | 10 | **Put back in \<client\>…** a held server, remove it from the gateway | test | `tests/contract/test_gateway_session.py::test_a_server_put_back_and_removed_from_the_gateway`: it reads `claude mcp get` and an open session's refused call. Not tested: a new session reaching the server directly |
 | 11 | **+ Add** a server with a `${VAR}` header into Cursor and Codex; a new session reaches it | signed-in client | By hand: H5, H6. Codex lists the entry with the variable, not its value: `tests/contract/test_manage_items.py::test_a_server_with_a_variable_header_is_listed_by_codex_with_the_variable`. The page writes the variable: `tests/browser/test_add_server.py::test_a_server_added_to_codex_keeps_its_variable`. Cursor: the Cursor row below. Not tested: a session reaching the server |
-| 12 | Add a skill and a plugin with a project picked; only that folder has them | test | A Claude Code plugin: `tests/contract/test_manage_items.py::test_add_to_this_project_shows_in_that_folder_only`. The skill goes into that project's folder, shows for it only, Undo removes it: `tests/unit/test_project_add.py::test_a_skill_goes_into_the_project_folder`. Not tested: a new session (it reads the client's plugin list) |
+| 12 | Add a skill and a plugin with a project picked; only that folder has them | test | A Claude Code plugin: `tests/contract/test_manage_items.py::test_add_to_this_project_shows_in_that_folder_only`. The skill goes into that project's folder, shows for it only, Undo removes it: `tests/unit/test_project_add.py::test_a_skill_goes_into_the_project_folder`. In a worktree the real Claude Code lists the skill once: `tests/contract/test_skill_in_worktrees.py::test_an_added_skill_is_listed_once`. Not tested: a new session (it reads the client's plugin list) |
 | 13 | Add what a comparison of two clients finds missing, Apply, Undo | test | A plugin into Codex from the page, in the sample setup: `tests/browser/test_library_compare.py::test_mirror_previews_one_plugin_and_undo_restores_the_gap`. What a pair offers with a project picked: `tests/unit/test_align.py::test_a_pair_in_a_project_offers_only_what_goes_into_it`. The same request without a pair, which the page does not send, puts every file back on Undo: `tests/unit/test_align.py::test_add_missing_is_one_change_and_undo_takes_it_all_back`. Not tested: a comparison's add read by a real client |
 | 14 | Remove a plugin that is off; Undo: back and still off | test | `tests/contract/test_manage_items.py::test_a_removed_off_plugin_comes_back_off`, in Claude Code and Codex. Not tested: a new session (it reads the client's plugin list) |
 | 15 | Remove a plugin that is on for one project only | test | `tests/contract/test_manage_items.py::test_a_project_only_plugin_is_uninstalled_in_its_project`. Not tested: a new session (it reads the client's plugin list) |
@@ -361,6 +361,9 @@ and Codex.
 Before a release that adds, removes or puts back items, also do hand cases H5 and H6 in
 `docs/test-cases.md`: a server with a `${VAR}` header and a comparison's adds in Cursor,
 and the server in Codex.
+
+Before a release that touches adding a skill to a project, also do hand case H11 in
+`docs/test-cases.md`: the skill runs in a session whose project is a worktree.
 
 Before a release that touches secrets, also do hand case H7 in `docs/test-cases.md`: with Claude
 Code open, **Put back in Claude Code…** a server that has a token.

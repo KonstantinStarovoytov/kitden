@@ -12,6 +12,7 @@ from kitden.changes.align import align_steps
 from kitden.clients.cursor import REACTIVE_KEY
 from kitden.clients.entries import OWN_SIGN_IN
 from kitden.demo import build_demo_home, demo_adapters, demo_build
+from kitden.views.after import CURSOR_IMPORT
 from kitden.views.inventory import build_inventory, default_adapters
 from kitden.views.words import CODEX_PROJECT, PROJECT_TRUST, SHARED_PLACE
 from tests.conftest import cursor_db, make_home, write_cursor_fixture_state
@@ -624,3 +625,26 @@ def test_the_lists_add_missing_in_a_project_is_unchanged(tmp_path):
     keys = {c["key"]: c for c in listing["candidates"]}
     assert keys["plugin:superpowers@demo-market:codex"]["place"] == "all"
     assert "held" not in listing
+
+
+def test_add_missing_links_each_claude_code_skill(home):
+    api = home / "work/api"
+    (api / ".git").mkdir()
+    names = ["house-rules", "style@2"]  # a skill's "@" does not make it a plugin
+    for name in names:
+        folder = api / ".agents/skills" / name
+        folder.mkdir(parents=True)
+        (folder / "SKILL.md").write_text(f"---\nname: {name}\ndescription: Ours.\n---\n")
+    links = api / ".claude/kitden-shared/.claude/skills"
+    with page_for(home, run=runner(home)) as page:
+        chosen = [f"skill:{name}:claude_code" for name in names]
+        change = _align(page, project_id(page, str(api)), chosen).json()
+        assert [s["mechanism"] for s in change["steps"]] == ["copy_folder", "link_skill"] * 2
+        assert [s["name"] for s in change["steps"]] == [n for n in names for _ in range(2)]
+        assert not any(CURSOR_IMPORT["note"] in a.get("note", "") for a in change["after"])
+        applied = page.post(f"/api/changes/{change['id']}/apply", headers=POST).json()
+        assert applied["state"] == "verified", applied.get("error")
+        assert all((links / name / "SKILL.md").is_file() for name in names)
+        undone = page.post(f"/api/changes/{change['id']}/undo", headers=POST).json()
+        assert undone["state"] == "undone", undone.get("error")
+    assert not (api / ".claude/kitden-shared").exists()

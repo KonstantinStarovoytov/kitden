@@ -13,7 +13,19 @@ from kitden.changes.client_cli import CommandResult
 from kitden.changes.copy_folder import digest
 from kitden.changes.engine import ChangeRefusedError, Engine
 from kitden.changes.json_splice import ABSENT
-from kitden.model import ChangeState, FileEdit, FolderRemoval, Scope, Step
+from kitden.changes.shared_folder import listed, move
+from kitden.model import (
+    COPY_FOLDER,
+    LINK_SKILL,
+    REMOVE_FOLDER,
+    ChangeState,
+    FileEdit,
+    FolderCopy,
+    FolderRemoval,
+    Scope,
+    SkillLink,
+    Step,
+)
 from kitden.web.app import change_dict
 
 CONFIG = """# my Codex settings
@@ -1458,3 +1470,271 @@ def test_a_failed_apply_restores_a_file_listed_after_one_a_command_changed(tmp_p
     assert engine.apply(change.id).state is ChangeState.RESTORED
     assert other.read_text() == CONFIG and config.read_text() == CONFIG
     assert change.error.endswith("The original settings were restored.")
+
+
+def skill_project(tmp_path):
+    root = tmp_path.resolve() / "atlas"
+    (root / ".claude").mkdir(parents=True)
+    for name in ("tidy", "deploy"):
+        (tmp_path / "src" / name).mkdir(parents=True)
+        (tmp_path / "src" / name / "SKILL.md").write_text(f"---\nname: {name}\n---\n")
+    return root
+
+
+def add_steps(tmp_path, root, name, link=True):
+    copy = FolderCopy(
+        source=str(tmp_path / "src" / name),
+        target=str(root / ".claude/skills" / name),
+        readers=["claude_code"],
+        project=str(root),
+    )
+    steps = [Step("claude_code", Scope.PROJECT, name, mechanism=COPY_FOLDER, copy=copy)]
+    return steps + ([link_step(root, name)] if link else [])
+
+
+def link_step(root, name, take=False):
+    link = SkillLink(str(root), name, take=take)
+    return Step("claude_code", Scope.PROJECT, name, mechanism=LINK_SKILL, link=link)
+
+
+def remove_steps_of(root, name):
+    removal = FolderRemoval(path=str(root / ".claude/skills" / name), readers=["claude_code"])
+    step = Step("claude_code", Scope.PROJECT, name, mechanism=REMOVE_FOLDER, removal=removal)
+    return [step, link_step(root, name, take=True)]
+
+
+def run_change(engine, steps, action="skill.install"):
+    change = engine.apply(engine.preview(action, steps).id)
+    assert change.state is ChangeState.VERIFIED, change.error
+    return change
+
+
+def holds_the_rule(root):
+    """The links there now; fails when the string and the .gitignore do not go with them."""
+    skills = root / ".claude/kitden-shared/.claude/skills"
+    names = {p.name for p in skills.iterdir() if p.is_symlink()} if skills.is_dir() else set()
+    assert listed(str(root)) == bool(names)
+    assert (root / ".claude/kitden-shared/.gitignore").exists() == bool(names)
+    return names
+
+
+def test_an_add_makes_the_link_and_undo_takes_all_of_it(tmp_path):
+    root, written = skill_project(tmp_path), []
+    engine = make_engine(tmp_path, written=written)
+    change = run_change(engine, add_steps(tmp_path, root, "tidy"))
+    assert holds_the_rule(root) == {"tidy"}
+    assert written == [str(root / ".claude/settings.local.json")]
+    assert engine.undo(change.id).state is ChangeState.UNDONE
+    assert holds_the_rule(root) == set()
+    assert not (root / ".claude/settings.local.json").exists()
+    assert not (root / ".claude/skills/tidy").exists()
+
+
+def test_two_skills_in_one_change_name_the_string_once(tmp_path):
+    root, engine = skill_project(tmp_path), make_engine(tmp_path)
+    steps = add_steps(tmp_path, root, "tidy") + add_steps(tmp_path, root, "deploy")
+    change = run_change(engine, steps)
+    assert ["additionalDirectories" in s.link.masked_diff for s in steps if s.link] == [True, False]
+    assert holds_the_rule(root) == {"tidy", "deploy"}
+    assert engine.undo(change.id).state is ChangeState.UNDONE
+    assert holds_the_rule(root) == set()
+
+
+@pytest.mark.parametrize("first,second", [("tidy", "deploy"), ("deploy", "tidy")])
+def test_adds_and_removes_are_undone_in_every_order(tmp_path, first, second):
+    root, engine = skill_project(tmp_path), make_engine(tmp_path)
+    names, both = ("tidy", "deploy"), {"tidy", "deploy"}
+    adds = {n: run_change(engine, add_steps(tmp_path, root, n)) for n in names}
+    gone = {n: run_change(engine, remove_steps_of(root, n), "skill.remove") for n in names}
+    assert holds_the_rule(root) == set()
+    for change, left in (
+        (gone[first], {first}),
+        (gone[second], both),
+        (adds[first], {second}),
+        (adds[second], set()),
+    ):
+        assert engine.undo(change.id).state is ChangeState.UNDONE, change.error
+        assert holds_the_rule(root) == left
+
+
+def test_undo_of_an_old_add_takes_a_link_made_later(tmp_path):
+    root, engine = skill_project(tmp_path), make_engine(tmp_path)
+    old = run_change(engine, add_steps(tmp_path, root, "tidy", link=False))
+    move(SkillLink(str(root), "tidy"))
+    assert engine.undo(old.id).state is ChangeState.UNDONE
+    assert holds_the_rule(root) == set()
+
+
+def rule_step(root):
+    edit = FileEdit(
+        path=str(root / ".claude/settings.local.json"),
+        fmt="json",
+        key=("skillOverrides", "old"),
+        after="off",
+    )
+    return Step("claude_code", Scope.LOCAL, "old", edit=edit, cwd=str(root))
+
+
+def test_undo_that_restores_the_file_keeps_the_string_for_a_later_link(tmp_path):
+    root, engine = skill_project(tmp_path), make_engine(tmp_path)
+    (root / ".claude/settings.local.json").write_text('{"model": "opus"}\n')
+    both = run_change(engine, [rule_step(root), *add_steps(tmp_path, root, "tidy")])
+    later = run_change(engine, add_steps(tmp_path, root, "deploy"))
+    assert engine.undo(both.id).state is ChangeState.UNDONE
+    assert holds_the_rule(root) == {"deploy"}
+    assert engine.undo(later.id).state is ChangeState.UNDONE
+    data = json.loads((root / ".claude/settings.local.json").read_text())
+    assert data == {"model": "opus"}
+
+
+def test_a_failure_after_the_string_puts_every_byte_back(tmp_path, monkeypatch):
+    import kitden.changes.engine as engine_module
+
+    root, engine = skill_project(tmp_path), make_engine(tmp_path)
+    file = root / ".claude/settings.local.json"
+    text = '{"permissions": {"additionalDirectories": ["../docs"]}, "env": {"A_TOKEN": "SENTINEL"}}'
+    file.write_text(text)
+    monkeypatch.setattr(engine_module, "wrong", lambda link: "not as expected")
+    change = engine.apply(engine.preview("skill.install", add_steps(tmp_path, root, "tidy")).id)
+    assert change.state is ChangeState.RESTORED
+    assert change.error.endswith("The original settings were restored.")
+    assert change.holds_secret is True  # the backup of the settings file
+    assert file.read_text() == text
+    assert not (root / ".claude/kitden-shared").exists()
+    assert not (root / ".claude/skills/tidy").exists()
+
+
+def test_a_folder_that_became_a_link_after_the_preview_stops_apply(tmp_path):
+    root, engine = skill_project(tmp_path), make_engine(tmp_path)
+    change = engine.preview("skill.install", add_steps(tmp_path, root, "tidy"))
+    (tmp_path / "away").mkdir()
+    (root / ".claude/kitden-shared").symlink_to(tmp_path / "away")
+    assert "is a link; review the change again" in (engine.stale_reason(change.id) or "")
+    assert engine.apply(change.id).state is ChangeState.STALE
+    assert not (root / ".claude/skills").exists() and not list((tmp_path / "away").iterdir())
+
+
+def test_undo_is_blocked_while_the_settings_cannot_be_edited(tmp_path):
+    root, engine = skill_project(tmp_path), make_engine(tmp_path)
+    change = run_change(engine, add_steps(tmp_path, root, "tidy"))
+    file = root / ".claude/settings.local.json"
+    good = file.read_text()
+    file.write_text("{ // mine\n}")
+    blocked = engine.undo(change.id)
+    assert blocked.state is ChangeState.UNDO_BLOCKED
+    assert blocked.error.endswith("so nothing was changed")
+    assert (root / ".claude/skills/tidy/SKILL.md").is_file()
+    file.write_text(good)
+    assert engine.undo(change.id).state is ChangeState.UNDONE
+    assert holds_the_rule(root) == set()
+
+
+def test_a_link_step_is_undone_after_a_restart(tmp_path):
+    root = skill_project(tmp_path)
+    change = run_change(make_engine(tmp_path), add_steps(tmp_path, root, "tidy"))
+    again = make_engine(tmp_path)
+    kept = again.changes[change.id].steps[1]
+    assert (kept.mechanism, kept.link.name, kept.link.take) == ("link_skill", "tidy", False)
+    assert change_dict(change)["steps"][1]["path"] == kept.link.path
+    assert "+kitden-shared/.gitignore" in change_dict(change)["steps"][1]["diff"]
+    assert again.undo(change.id).state is ChangeState.UNDONE
+    assert holds_the_rule(root) == set()
+
+
+def test_a_failed_take_puts_the_link_and_the_string_back(tmp_path, monkeypatch):
+    import kitden.changes.engine as engine_module
+
+    root, engine = skill_project(tmp_path), make_engine(tmp_path)
+    run_change(engine, add_steps(tmp_path, root, "tidy"))
+    text = (root / ".claude/settings.local.json").read_text()
+    monkeypatch.setattr(engine_module, "wrong", lambda link: "not as expected")
+    change = engine.apply(engine.preview("skill.remove", remove_steps_of(root, "tidy")).id)
+    assert change.state is ChangeState.RESTORED
+    assert change.error == "not as expected. The original settings were restored."
+    assert holds_the_rule(root) == {"tidy"}
+    assert (root / ".claude/settings.local.json").read_text() == text
+    assert (root / ".claude/skills/tidy/SKILL.md").is_file()
+
+
+def test_undo_that_cannot_move_the_link_is_blocked_and_tried_again(tmp_path, monkeypatch):
+    import kitden.changes.engine as engine_module
+
+    root, engine = skill_project(tmp_path), make_engine(tmp_path)
+    change = run_change(engine, add_steps(tmp_path, root, "tidy"))
+
+    def full(link):
+        raise OSError(28, "No space left on device")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(engine_module, "move", full)
+        assert engine.undo(change.id).state is ChangeState.UNDO_BLOCKED
+    assert change.error == (
+        f"{change.steps[1].link.path} could not be set as it was before. Try Undo again."
+    )
+    assert engine.undo(change.id).state is ChangeState.UNDONE
+    assert holds_the_rule(root) == set()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads every folder")
+def test_undo_is_blocked_when_the_shared_folder_cannot_be_read(tmp_path):
+    root, engine = skill_project(tmp_path), make_engine(tmp_path)
+    change = run_change(engine, add_steps(tmp_path, root, "tidy"))
+    copied, settings = root / ".claude/skills/tidy", root / ".claude/settings.local.json"
+    link = Path(change.steps[1].link.path)
+    before = digest(copied), os.readlink(link), settings.read_bytes()
+    link.parent.chmod(0)
+    try:
+        assert engine.undo(change.id).state is ChangeState.UNDO_BLOCKED
+    finally:
+        link.parent.chmod(0o755)
+    assert change.error == f"{link} cannot be read, so nothing was changed"
+    assert (digest(copied), os.readlink(link), settings.read_bytes()) == before
+
+
+def test_settings_the_client_wrote_during_apply_are_kept_when_a_link_fails(tmp_path, monkeypatch):
+    import kitden.changes.engine as engine_module
+
+    root, engine = skill_project(tmp_path), make_engine(tmp_path)
+    file, copy_folder = root / ".claude/settings.local.json", engine_module.copy_folder
+
+    def client_writes_too(source, target):
+        copy_folder(source, target)
+        file.write_text('{"model": "opus"}')
+
+    monkeypatch.setattr(engine_module, "copy_folder", client_writes_too)
+    monkeypatch.setattr(engine_module, "wrong", lambda link: "not as expected")
+    change = engine.apply(engine.preview("skill.install", add_steps(tmp_path, root, "tidy")).id)
+    assert change.state is ChangeState.RESTORED
+    assert file.read_text() == '{"model": "opus"}'
+    assert Path(change.steps[1].link.backup_path).read_text() == '{"model": "opus"}'
+
+
+def test_a_crash_during_apply_names_the_link_and_the_settings(tmp_path):
+    root, engine = skill_project(tmp_path), make_engine(tmp_path)
+    change = engine.preview("skill.install", [link_step(root, "tidy")])
+
+    def crash(change_id, done, total, step):
+        raise KeyboardInterrupt
+
+    engine.on_progress = crash
+    with pytest.raises(KeyboardInterrupt):
+        engine.apply(change.id)
+    kept = make_engine(tmp_path).changes[change.id]
+    assert kept.state is ChangeState.RESTORED
+    assert f"Compare {kept.steps[0].link.path}, {kept.steps[0].link.settings} with" in kept.error
+
+
+def test_undo_of_a_removal_passes_a_persons_own_link(tmp_path):
+    root, engine = skill_project(tmp_path), make_engine(tmp_path)
+    run_change(engine, add_steps(tmp_path, root, "tidy", link=False))
+    skill = root / ".claude/skills/tidy/SKILL.md"
+    text = skill.read_bytes()
+    move(SkillLink(str(root), "deploy"))  # makes the folder a person's link sits in
+    own = root / ".claude/kitden-shared/.claude/skills/tidy"
+    own.symlink_to("../../../skills/deploy")
+    change = run_change(engine, remove_steps_of(root, "tidy"), "skill.remove")
+    assert not skill.exists()
+    assert engine.undo(change.id).state is ChangeState.UNDONE, change.error
+    assert skill.read_bytes() == text
+    assert os.readlink(own) == "../../../skills/deploy"
+    assert listed(str(root))

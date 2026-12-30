@@ -97,7 +97,9 @@ def _build(
     if not read_skill(folder)["self_contained"]:
         raise ValueError("needs the rest of its plugin")
     readers = folder_readers(client, adapters, found, into)
-    return [adapters[client].skill_copy_step(folder, readers, into)]
+    copy = adapters[client].skill_copy_step(folder, readers, into)
+    link = adapters[client].skill_link_step(into, folder.name) if into else None
+    return [copy] if link is None else [copy, link]
 
 
 def _not_same(views: dict[str, list[Item]], copies: Copies) -> list[dict]:
