@@ -92,6 +92,7 @@ def test_each_action_goes_ahead_only_where_it_changes_something(client, trees, l
     else:
         may = {"skill.link"} if trees in ("lacks", "mixed") else set()
     item = card(client, root)["items"]["claude_code"][0]
+    assert card(client, root)["can"].get("worktrees") == next(iter(may), None)
     said = {
         "skill.link": f"{STYLE} cannot be added to worktrees here",
         "skill.unlink": f"{STYLE} has no duplicate to remove here",
@@ -120,7 +121,9 @@ def test_an_older_skill_gets_its_link_and_undo_takes_it(client):
     # The loop is closed: neither action has anything to do now.
     item = card(client, root)["items"]["claude_code"][0]
     assert {ask(client, a, item).status_code for a in ("skill.link", "skill.unlink")} == {422}
+    assert "worktrees" not in card(client, root)["can"]
     assert _verb(client, change, "undo")["state"] == "undone"
+    assert card(client, root)["can"]["worktrees"] == "skill.link"
     assert not (root / ".claude/kitden-shared").exists()
     assert digest(skill) == before
 
@@ -159,6 +162,7 @@ def test_where_kitden_cannot_link_nothing_is_offered(client, why):
         (root / ".claude/settings.local.json").write_text("{ // mine\n}")
     elif why == "foreign folder":
         (root / ".claude/kitden-shared").mkdir()
+    assert "worktrees" not in card(client, root)["can"]
     item = card(client, root)["items"]["claude_code"][0]
     assert ask(client, "skill.link", item).status_code == 422
 
@@ -169,3 +173,29 @@ def test_a_skill_of_all_projects_has_neither_action(client):
     item = next(i["id"] for i in items if not i.get("project"))
     for action in ("skill.link", "skill.unlink"):
         assert ask(client, action, item).status_code == 422
+
+
+def test_a_card_without_worktrees_does_not_change(client):
+    root = _repo(client.home)
+    before = card(client, root)
+    assert "worktrees" not in before["can"]
+    make_trees(root, ["bare"])
+    assert card(client, root) == before
+
+
+def test_the_map_looks_at_the_worktrees_once(client, monkeypatch):
+    import kitden.views.library_map as module
+
+    root, looks = _repo(client.home), []
+    for name in ("one", "two"):
+        folder = root / ".claude/skills" / name
+        folder.mkdir()
+        (folder / "SKILL.md").write_text(f"---\nname: {name}\ndescription: Test.\n---\n")
+    client.post("/api/rescan", headers=POST)
+    make_trees(root, ["lacks"])
+    real = module.worktree_skills
+    monkeypatch.setattr(module, "worktree_skills", lambda p: looks.append(p) or real(p))
+    assert card(client, root, "two")["can"]["worktrees"] == "skill.link"
+    assert looks == [str(root)]
+    client.get("/api/library-map")
+    assert looks == [str(root)]  # no project picked: no look

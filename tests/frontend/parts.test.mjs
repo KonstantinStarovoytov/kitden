@@ -1226,3 +1226,9 @@ test('a slow load shows the button busy; a quick one never does', async () => {
   assert.equal(quick.trigger.classList.contains('busy'), false);
   assert.equal(quick.menu.hidden, false);
 });
+
+test('a worktree link on the Changes page says what it did', () => {
+  const entry = (action) => ({ action, steps: [{ client: 'claude_code', name: 'tidy' }], target: { scope: 'project', project: 'website' } });
+  assert.equal(changeTitle(entry('skill.link')), 'Added tidy to worktrees in website · Claude Code');
+  assert.equal(changeTitle(entry('skill.unlink')), 'Removed the duplicate of tidy in website · Claude Code');
+});

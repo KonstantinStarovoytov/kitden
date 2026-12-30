@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 from typing import TypeGuard
 
-from kitden.changes.actions import SKILL_SWITCHES
+from kitden.changes.actions import SKILL_SWITCHES, worktree_step
 from kitden.changes.engine import writable, writable_roots
 from kitden.clients.base import (
     PLUGIN_DISABLE,
@@ -28,6 +28,7 @@ from kitden.clients.base import (
 )
 from kitden.clients.claude_account import is_account_plugin
 from kitden.clients.claude_code import holds, local_files, rule_file
+from kitden.local_gateway.project import worktree_skills
 from kitden.model import CLIENT_WORDS, CLIENTS, ClientStatus, Enabled, Item, ItemKind, Scope
 from kitden.views.after import home_path
 from kitden.views.catalog import catalog, installed_inside, plugin_folders
@@ -814,7 +815,9 @@ def library_map(inventory, adapters, project: str | None) -> dict:
     takes. A plugin's `name` is the name its client gives it, when one is known (`_show_names`);
     `plugin` is always its id. An item's `review` is why a client's copy needs one, per client
     (`_reviews`; the client can be missing from `by`). A client's `unread` says the files Kitden
-    could not read for it, and Claude Code's `account` the plugins kept in the account."""
+    could not read for it, and Claude Code's `account` the plugins kept in the account. For a
+    project's skill, `can.worktrees` is the change Kitden can make in its worktrees now
+    (`worktree_step`)."""
     found = found_columns(inventory)
     imports = cursor_imports(adapters, found)
     by_id = {i.id: i for i in inventory.items}
@@ -864,6 +867,7 @@ def library_map(inventory, adapters, project: str | None) -> dict:
     groups: dict[str, dict] = {}
     account: list[dict] = []
     named: dict[str, str] = {}  # a plugin entry's id -> the name its client gives it
+    trees = worktree_skills(project) if project else []
     for row in rows:
         items = present.get(row.key, [])
         # A plugin's own skills and hooks are in its Inside column.
@@ -934,6 +938,10 @@ def library_map(inventory, adapters, project: str | None) -> dict:
                 for c in by
                 if by[c] in ("on", "off") and ids.get(c)
             }
+            if project and ids.get("claude_code"):
+                item = by_id[ids["claude_code"][0]]
+                if item.project == project and (step := worktree_step(adapters, item, trees)):
+                    entry["can"]["worktrees"] = step[0]
         # Where to change it, when Kitden can't: an account plugin, or one whose state is unknown;
         # and why an Off one is off, when Kitden knows.
         hinted = (

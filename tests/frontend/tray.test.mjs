@@ -32,7 +32,7 @@ const queue = (url, ...items) => replies.set(url, [...(replies.get(url) || []), 
 const asked = (url) => calls.filter((call) => call.url === url);
 const urls = () => calls.map((call) => `${call.method} ${call.url}`);
 
-const { PENDING_TITLE, addRowsToTray, addToTray, applyTray, cancelTray, checkTrayStale, endApplied, giveAccess, iconFor, inTray, keyFor, onTray, partOf, readyRows, setTrayWords, takeOut, tray, tryAgain, waitingRows } = await import('../../src/kitden/web/static/js/tray.js');
+const { PENDING_TITLE, addRowsToTray, addToTray, applyTray, cancelTray, checkTrayStale, endApplied, giveAccess, iconFor, inTray, keyFor, LEAVES, onTray, partOf, readyRows, setTrayWords, takeOut, tray, tryAgain, waitingRows } = await import('../../src/kitden/web/static/js/tray.js');
 const { busy, setBusy, state } = await import('../../src/kitden/web/static/js/store.js');
 
 const PREVIEW = '/api/batch/preview';
@@ -181,6 +181,9 @@ test("iconFor picks the mockup's icon", () => {
   assert.equal(icon('gateway.move_out', { server: 'files' }), 'log-out');
   for (const action of ['setup_server.register', 'setup_server.update', 'client.disconnect']) assert.equal(icon(action), 'plug', action);
   for (const action of ['plugin.install', 'skill.install', 'mcp.add', 'marketplace.add', 'plugin.skills', 'gateway.add']) assert.equal(icon(action), 'plus', action);
+  assert.equal(icon('skill.link'), 'plus');
+  assert.equal(icon('skill.unlink'), 'x');
+  assert.equal(LEAVES.test('skill.unlink'), false); // the skill stays on the map
   assert.equal(icon('something.else'), 'file-text');
 });
 

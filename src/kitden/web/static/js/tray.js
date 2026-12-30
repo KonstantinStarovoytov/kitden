@@ -164,11 +164,11 @@ function inClientOrder(action, targets) {
   return [...targets].sort((a, b) => at(a) - at(b));
 }
 
-const REMOVES = ["mcp.remove_direct", "plugin.remove", "skill.remove", "gateway.remove"];
+const REMOVES = ["mcp.remove_direct", "plugin.remove", "skill.remove", "skill.unlink", "gateway.remove"];
 const SWITCHES = ["gateway.rule", "gateway.rules", "gateway.strict", "plugin.enable", "plugin.disable", "setup_server.enable", "skill.rule", "skill.limit"];
 const MOVES = ["gateway.move", "gateway.put_back", "gateway.keychain", "gateway.sign_in", "gateway.access"];
 const PLUGS = ["setup_server.register", "setup_server.update", "client.disconnect"];
-const ADDS = ["mcp.add", "plugin.install", "plugin.skills", "skill.install", "marketplace.add", "gateway.add"];
+const ADDS = ["mcp.add", "plugin.install", "plugin.skills", "skill.install", "skill.link", "marketplace.add", "gateway.add"];
 
 // The icon of a row in the bar.
 export function iconFor(body) {

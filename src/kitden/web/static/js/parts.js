@@ -831,6 +831,8 @@ const ACTION_WORDS = {
   "project.align": "Added missing items",
   "gateway.add": "Added",
   "skill.rule": "Changed how",
+  "skill.link": "Added",
+  "skill.unlink": "Removed the duplicate of",
   "skill.limit": "Changed the skill list limit of",
 };
 
@@ -954,6 +956,7 @@ export function changeTitle(entry) {
   // Its tray row, when kept, says which way it went ("Turned off deploy for all projects").
   if (entry.action === "skill.rule" && entry.rows && entry.rows.length === 1 && pastTitle(entry.rows[0].title) !== entry.rows[0].title) return `${pastTitle(entry.rows[0].title)} · ${clients.join(", ")}`;
   if (entry.action === "skill.rule") return `${verb} ${names.join(", ")} loads${place} · ${clients.join(", ")}`;
+  if (entry.action === "skill.link") return `${verb} ${names.join(", ")} to worktrees${place} · ${clients.join(", ")}`;
   // A plugin's skills can be many; the line counts them, the change lists them.
   if (entry.action === "plugin.skills") return `${verb} ${plural(names.length, "skill", "skills")}${place} · ${clients.join(", ")}`;
   const whole = ["gateway.connect", "gateway.switch", "setup_server.register", "setup_server.update", "setup_server.enable", "client.disconnect", "project.align"].includes(entry.action);

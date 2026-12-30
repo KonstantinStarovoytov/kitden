@@ -2358,3 +2358,18 @@ test("another address closes the pair's Details and writes nothing; an old one i
     });
   }
 });
+
+test("a project's skill offers its worktrees beside Turn off in this project…", async () => {
+  await reset();
+  const atlas = details.context(MEDIUM, 'atlas', 'atlas');
+  const mine = (worktrees) => own('s9', 'site-notes', 'skill', { source: 'Only this project', by: { claude_code: 'on' }, items: { claude_code: ['cc-sn'] }, can: { off: [], ...(worktrees ? { worktrees } : {}) } });
+  const HERE = ['Turn off in this project…', false];
+  assert.deepEqual(labels(details.skillCard(mine('skill.link'), atlas)), [HERE, ['Add to worktrees…', false]]);
+  assert.deepEqual(labels(details.skillCard(mine('skill.unlink'), atlas)), [HERE, ['Remove duplicate…', false]]);
+  assert.deepEqual(labels(details.skillCard(mine(null), atlas)), [HERE]);
+  // Its button adds the one row.
+  press(details.skillCard(mine('skill.link'), atlas).actions[1].node);
+  await flush();
+  assert.deepEqual(tray.rows.map((r) => r.body), [{ action: 'skill.link', targets: [{ item: 'cc-sn' }], params: {} }]);
+  await cancelTray();
+});

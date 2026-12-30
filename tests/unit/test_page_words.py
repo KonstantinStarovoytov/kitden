@@ -2573,6 +2573,8 @@ def test_the_library_map_details_words():
         'const OFF_ALL = "Turn off for all projects…";',
         'const OFF_SOME = "Turn off in some projects…";',
         'const OFF_HERE = "Turn off in this project…";',
+        '"skill.link": "Add to worktrees…"',
+        '"skill.unlink": "Remove duplicate…"',
         'const FOLLOWS = "Follows its plugin.";',
         'const NO_PLUGIN = "None, a skill on its own";',
         'const NO_PROJECT_SWITCH = "Codex has no switch for one project; turn it off for all '

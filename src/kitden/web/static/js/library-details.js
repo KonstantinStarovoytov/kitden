@@ -34,6 +34,8 @@ const ON_HERE = "Turn on in this project…";
 const USE_SHARED = "Follow all projects…";
 // A Codex skill only one project has: a rule for all projects that names this copy's path.
 const OFF_COPY = "Turn off this copy in Codex…";
+// A project's skill in the project's worktrees, by action (`can.worktrees`, library_map.py).
+const WORKTREES = { "skill.link": "Add to worktrees…", "skill.unlink": "Remove duplicate…" };
 // A project row of the checklist whose own settings turn the skill off already.
 const ALREADY_OFF = "Already off there";
 const FOLLOWS = "Follows its plugin.";
@@ -560,12 +562,15 @@ export function skillCard(item, c, { someStep = () => {}, addStep = () => {} } =
   return { kind: KIND_WORDS.skill, title: item.name, id: item.source, tile: kindTile("skill"), warning: warningOf(item), copies: copiesNode(item, c), facts, why, list: switches, actions, more: removeActions(item), after, technical: techOf([{ title: "Skill file", path: (item.technical || {}).path }]) };
 }
 
-// A skill's switches for one project: "Turn off in this project…" and "Follow all projects…"
-// (Claude Code's rule there), and "Turn off this copy in Codex…". Each is `{ label, bodies }`.
+// A skill's switches for one project: "Turn off in this project…", its worktrees (WORKTREES),
+// "Follow all projects…" (Claude Code's rule there), and "Turn off this copy in Codex…". Each is
+// `{ label, bodies }`.
 function skillProjectSwitches(item, c) {
   const out = [];
   const here = skillHereBody(item, c);
   if (here) out.push({ label: OFF_HERE, bodies: [here] });
+  const worktrees = item.can && item.can.worktrees;
+  if (worktrees) out.push({ label: WORKTREES[worktrees], bodies: [{ action: worktrees, targets: [{ item: item.items.claude_code[0] }], params: {} }] });
   const back = sharedBody(item, c);
   if (back) out.push({ label: USE_SHARED, bodies: [back] });
   const copy = copyBodies(item);
