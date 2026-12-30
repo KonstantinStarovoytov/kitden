@@ -23,7 +23,7 @@ What Kitden does today and what comes next. Ideas and bugs:
   `agentic-actions-auditor`, after the exact results (#431)
 - **A skill added to a project is there in its worktrees too**, in Claude Code (#436).
 - **A skill that was in a project before can go to its worktrees too:** **Add to worktrees…** on its
-  card, and **Remove duplicate…** once git has brought it to every worktree.
+  card, and **Remove duplicate…** once git has brought it to every worktree (#437).
 
 ### 2.2.0
 
