@@ -11,6 +11,7 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 - **A Kit takes a skill that needs a review:** when another client has other files under that name,
   the Kit takes the copy its own client loads (#430).
+- Accept full GitHub browser links with www, query, fragment, or .git (#423)
 
 ### 2.2.0
 
