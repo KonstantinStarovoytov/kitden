@@ -98,7 +98,10 @@ The Library map filters skills by kind of work using the names and descriptions 
 already reads. Corrections stay in the browser. The plugin does not read them.
 The page also compares two clients using the local inventory. You can preview missing
 plugins and skills there. With a project picked, the page can also copy a plugin's skills into
-that project. The plugin cannot apply those changes.
+that project. When the page adds a skill to a Claude Code project at a git repository's root, it
+also links the skill in the project's `.claude/kitden-shared` and names that folder in the
+project's `.claude/settings.local.json`; it reads both to do so. The plugin cannot apply those
+changes.
 
 What `kitden show` prints goes into the chat, so your agent and the company behind it see it,
 under their own privacy terms. This includes the folder path above. A path in your home folder
