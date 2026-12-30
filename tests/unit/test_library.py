@@ -589,42 +589,36 @@ def test_a_marketplace_dash_says_when_an_add_brings_it(home):
     assert _row(answer, "openai-bundled")["cells"]["claude_code"]["reason"] is None
 
 
-def test_api_library(home):
+def test_api_library_list_answer(home):
     app = create_app(lambda: build_inventory(home), token="tok", port=47800, home=home)
     with TestClient(app, base_url=ORIGIN, follow_redirects=False) as client:
         client.get("/?token=tok")
-        answer = client.get("/api/library?kind=plugin&show=all&hidden=cursor,codex").json()
-        assert set(answer) == {
-            "project",
-            "columns",
-            "counts",
-            "rows",
-            "more",
-            "attention",
-            "categories",
-            "notes",
-        }
+        answer = client.get("/api/library-list?hidden=cursor,codex").json()
+        assert set(answer) == {"project", "columns", "groups", "attention", "notes", "missing"}
         assert answer["project"] is None
         assert [c["id"] for c in answer["columns"] if c["hidden"]] == ["codex", "cursor"]
-        # Only Claude Code is shown: rows it has, or can add to it.
-        assert {r["name"] for r in answer["rows"]} == {
+        # Only Claude Code is shown: the list holds what is installed, so an addable
+        # plugin like toolbox, which nothing has yet, is not in it.
+        assert {i["name"] for g in answer["groups"] for i in g["items"]} == {
             "Claude account plugins and connectors",
+            "PreToolUse: Bash",
+            "brandkit",
+            "shared-style",
             "superpowers",
-            "toolbox",
         }
 
-        fallback = client.get("/api/library?kind=nope&show=nope").json()
-        assert fallback == client.get("/api/library?kind=mcp_server&show=mine").json()
-        assert fallback["rows"] and all(r["kind"] == "mcp_server" for r in fallback["rows"])
+        # Cursor loads superpowers twice: both rows need attention, and a skill does too.
+        flagged = client.get("/api/library-list?attention=1").json()
+        assert [(i["name"], i["source"]) for g in flagged["groups"] for i in g["items"]] == [
+            ("superpowers", OFFICIAL),
+            ("superpowers", "cursor-public"),
+            ("docker-expert", "Codex and Cursor"),
+        ]
+        assert flagged["attention"] == client.get("/api/library-list").json()["attention"]
+        assert flagged["attention"] == 3
 
-        # Cursor loads superpowers twice: both rows need attention.
-        flagged = client.get("/api/library?kind=plugin&attention=1").json()
-        assert _names(flagged) == [("superpowers", OFFICIAL), ("superpowers", "cursor-public")]
-        assert flagged["attention"] == client.get("/api/library?kind=plugin").json()["attention"]
-        assert flagged["attention"] == 2
 
-
-def test_library_and_its_offers_let_other_requests_run_meanwhile(home, monkeypatch):
+def test_the_list_and_its_offers_let_other_requests_run_meanwhile(home, monkeypatch):
     # The first read of every skill takes seconds; other requests must not wait for it.
     import kitden.web.app as page
 
@@ -638,12 +632,12 @@ def test_library_and_its_offers_let_other_requests_run_meanwhile(home, monkeypat
 
         return wait
 
-    monkeypatch.setattr(page, "library", slow(page.library))
+    monkeypatch.setattr(page, "library_list", slow(page.library_list))
     monkeypatch.setattr(page, "library_offers", slow(page.library_offers))
     app = create_app(lambda: build_inventory(home), token="tok", port=47800, home=home)
     with TestClient(app, base_url=ORIGIN, follow_redirects=False) as client:
         client.get("/?token=tok")
-        for path in ("/api/library?kind=plugin", "/api/library-offers"):
+        for path in ("/api/library-list", "/api/library-offers"):
             started.clear()
             release.clear()
             with ThreadPoolExecutor(1) as pool:
@@ -778,18 +772,29 @@ def test_the_medium_sample_names_its_unreadable_file_above_the_table(tmp_path):
 def test_a_file_that_breaks_keeps_its_items_from_the_last_good_read(home):
     # This home holds no gateway servers, so the rescan starts none.
     with page_for(home) as page:
-        before = page.get("/api/library?kind=mcp_server").json()
+        before = page.get("/api/map").json()
         assert _row(before, "github")["cells"]["claude_code"]["state"] == "on"
         (home / ".claude.json").write_text("{ broken")
         page.post("/api/rescan", headers=POST)
-        answer = page.get("/api/library?kind=mcp_server").json()
+        answer = page.get("/api/map").json()
+        neon = next(i for i in page.get("/api/items?kind=mcp_server").json() if i["name"] == "neon")
+        refused = page.post(
+            "/api/changes/preview",
+            json={
+                "action": "mcp.add",
+                "targets": [{"client": "claude_code"}],
+                "params": {"item": neon["id"]},
+            },
+            headers=POST,
+        )
     row = _row(answer, "github")
     assert row["cells"]["claude_code"]["state"] == "on" and row["cells"]["claude_code"]["stale_at"]
     assert row["flags"][0]["text"].startswith("From the last good read at ")
     # Claude Code lacks neon; its add writes .claude.json.
-    neon = _row(answer, "neon")["cells"]["claude_code"]
-    assert neon["add"] is None and neon["reason"] == "Can't add while .claude.json can't be read."
-    assert not any(n.startswith("Could not read .claude.json") for n in answer["notes"])
+    assert (refused.status_code, refused.json()) == (
+        422,
+        {"detail": "Can't add while .claude.json can't be read."},
+    )
 
 
 def _known_projects(home: Path, *folders: Path) -> None:
