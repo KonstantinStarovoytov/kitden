@@ -25,11 +25,14 @@ class LinkError(ValueError):
 def repo_of(link: str) -> str | None:
     """'owner/repo' for a GitHub repository link, else None."""
     link = link.strip()
-    if link.startswith("https://github.com/"):
+    if link.startswith(("github.com/", "www.github.com/")):
+        link = "https://" + link
+    if link.startswith("https://"):
         parts = urlsplit(link)
-        if parts.query or parts.fragment:
+        if parts.netloc not in ("github.com", "www.github.com"):
             return None
-        link = parts.path.strip("/").removesuffix(".git")
+        link = parts.path
+    link = link.strip("/").removesuffix(".git")
     return link if REPO.fullmatch(link) and ".." not in link else None
 
 
