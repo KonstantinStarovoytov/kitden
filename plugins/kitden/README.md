@@ -74,8 +74,9 @@ setting under `pluginConfigs` in its user settings, to tell whether Claude Code 
 project's `AGENTS.md`.
 In a project or a chat's folder that is a git worktree, it reads the `.git` file there, which
 names the main checkout, and for a picked project git's list of its worktrees
-(`.git/worktrees/*/gitdir`); it runs no git command. It uses them to show the worktree as part of
-that checkout, and its chats as the project's.
+(`.git/worktrees/*/gitdir`); it runs no git command. On the page, with a project picked in the
+Library, it also reads the names in each worktree's `.claude/skills`, not the files. It uses git's
+files to show the worktree as part of that checkout, and its chats as the project's.
 It uses them to size the skill list and keeps none of it on disk. It also reads each skill's description
 from its `SKILL.md` (for Codex also its `metadata.short-description`, to compare it with what a chat sent), and its `when_to_use` only for its size, and
 `kitden show context` prints the description, together with the names of the skills that did not fit in your

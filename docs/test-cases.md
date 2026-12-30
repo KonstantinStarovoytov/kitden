@@ -7530,7 +7530,8 @@ answered one minute later and was gone after five.
 **Why:** a person adds a skill to a project and must have it in every session there.<br>
 **Needs:** the Claude app, signed in, with Claude Code 2.1.349 or later; the Cursor IDE; the test
 project as a git repository with one skill in git, and a worktree of it; also a skill, not in that
-project, that reads a file of its own.
+project, that reads a file of its own; a second skill put in the project's `.claude/skills` by hand,
+not in git.
 
 | # | Step | Expect |
 |---|---|---|
@@ -7540,3 +7541,7 @@ project, that reads a file of its own.
 | 4 | Start a session whose project folder is the main folder and look in the `/` menu | The skill is there once |
 | 5 | Open the project in Cursor and look at its skills | Note whether the skill is there once or twice |
 | 6 | **Undo** from **Changes**, then a new session in the worktree | The skill is gone; `.claude/kitden-shared` is gone |
+| 7 | In the **Library**, with the test project picked, open the skill put there by hand and press **Add to worktrees…**. **Apply** | The card has no **Add to worktrees…** any more |
+| 8 | In the app, start a new session whose project folder is the worktree and run that skill | It runs |
+| 9 | Commit that skill, merge it into every worktree, and open its card again | **Remove duplicate…** is there |
+| 10 | Press it, **Apply**, then a new session in the worktree | The skill is in the `/` menu once and runs |

@@ -61,9 +61,11 @@ nothing from it.
   `instructionFiles` setting under `pluginConfigs` in its user settings. Kitden uses them to tell
   whether Claude Code reads the project's `AGENTS.md`, and keeps none of it.
 - In a project or a chat's folder that is a git worktree, the `.git` file there, which names the main
-  checkout; in a project picked on Context, git's list of its worktrees (`.git/worktrees/*/gitdir`).
-  Kitden uses them to tell which plugins and servers serve that project, to show the worktree as
-  part of its main checkout and to count its chats as the project's, and runs no git command.
+  checkout; in a project picked on Context or in the Library, git's list of its worktrees
+  (`.git/worktrees/*/gitdir`). In the Library it also reads the names in each worktree's
+  `.claude/skills`, not the files, to tell whether a skill of the project is there. Kitden uses
+  git's files to tell which plugins and servers serve that project, to show the worktree as part of
+  its main checkout and to count its chats as the project's, and runs no git command.
 - Versions and plugin lists, from the clients' own commands.
 - The `UV` environment variable and your `PATH`, to tell whether Kitden runs from `uvx` and which
   `kitden` command to name in the lines it prints and in the entry it adds to a client. It also
