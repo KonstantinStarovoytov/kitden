@@ -1773,6 +1773,18 @@ def test_a_link_taken_alone_comes_back_with_undo(tmp_path):
     assert (root / ".claude/settings.local.json").read_bytes() == settings
 
 
+def test_a_skill_added_through_a_linked_path_gets_its_link(tmp_path):
+    root, engine = skill_project(tmp_path), make_engine(tmp_path)
+    alias = tmp_path / "alias"
+    alias.symlink_to(root, target_is_directory=True)
+    steps = add_steps(tmp_path, root, "tidy")
+    # The copy names the project as the person wrote it; the link names its real path.
+    steps[0].copy.target = str(alias / ".claude/skills/tidy")
+    steps[0].copy.project = str(alias)
+    run_change(engine, steps)
+    assert holds_the_rule(root) == {"tidy"}
+
+
 def test_no_link_is_made_to_a_skill_that_is_gone(tmp_path):
     root, engine = skill_project(tmp_path), make_engine(tmp_path)
     gone = f"{root}/.claude/skills/tidy is not there"

@@ -123,13 +123,15 @@ def place_of(project: str) -> Place:
 def worktree_skills(project: str) -> list[set[str]]:
     """The names in `.claude/skills` of each worktree of the project that has that folder. One
     whose folder is gone, or that has none of its own, is left out: Claude Code reads the main
-    folder's skills there."""
+    folder's skills there. Empty when one of them cannot be read: then nothing is known."""
     found = []
     for tree in place_of(project).worktrees:
         try:
             found.append(set(os.listdir(Path(tree, ".claude/skills"))))
-        except OSError:
+        except (FileNotFoundError, NotADirectoryError):
             continue
+        except OSError:
+            return []
     return found
 
 

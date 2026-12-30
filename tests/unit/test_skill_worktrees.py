@@ -1,6 +1,8 @@
 """A project skill Kitden did not link, and one that is in git too: what its card may offer and
 what each change does (Claude Code)."""
 
+import os
+
 import pytest
 
 from kitden.changes.copy_folder import digest
@@ -70,6 +72,20 @@ def test_the_look_reads_only_worktrees_with_skills_of_their_own(tmp_path):
     assert worktree_skills(str(root)) == []
     make_trees(root, ["gone", "bare", "lacks", "has"])
     assert sorted(worktree_skills(str(root)), key=len) == [set(), {STYLE}]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads every folder")
+def test_one_worktree_that_cannot_be_read_means_nothing_is_known(tmp_path):
+    root = tmp_path / "atlas"
+    (root / ".git").mkdir(parents=True)
+    make_trees(root, ["has", "lacks"])
+    closed = root.parent / "lacks/.claude/skills"
+    closed.chmod(0)
+    try:
+        assert worktree_skills(str(root)) == []
+    finally:
+        closed.chmod(0o755)
+    assert len(worktree_skills(str(root))) == 2
 
 
 def test_a_worktree_named_by_a_relative_path_counts(tmp_path):
