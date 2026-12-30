@@ -219,12 +219,13 @@ test('each skill row goes in by the exact id the map names for the client, once'
   assert.equal(kitRows(list, entries, 'cursor')[0].id, 'cursor-copy');
 });
 
-test('a row the map cannot name, or that is not On, gives why', () => {
+test('a row the map cannot name, or that is not known to load, gives why; one to review goes in', () => {
   const entry = kitEntry('r1', 'x', { codex: kitCell('on') });
   assert.deepEqual(kitCopy(entry, undefined, 'codex'), { why: 'Kitden cannot tell which copy loads here' });
   assert.deepEqual(kitCopy(entry, kitMapped('r1', { codex: { why: 'Built into Codex' } }), 'codex'), { why: 'Built into Codex' });
   const review = kitEntry('r1', 'x', { codex: kitCell('review') });
-  assert.deepEqual(kitCopy(review, kitMapped('r1', { codex: { id: 'a' } }), 'codex'), { why: 'Another skill with this name loads here' });
+  assert.deepEqual(kitCopy(review, kitMapped('r1', { codex: { id: 'a' } }), 'codex'), { id: 'a' });
+  assert.deepEqual(kitCopy({ ...review, same_name: true }, kitMapped('r1', { codex: { id: 'a' } }), 'codex'), { why: KIT_WHY.same, alone: 'a' });
   const unknown = kitEntry('r1', 'x', { codex: kitCell('unk') });
   assert.deepEqual(kitCopy(unknown, kitMapped('r1', { codex: { id: 'a' } }), 'codex'), { why: 'Kitden cannot tell which copy loads here' });
 });

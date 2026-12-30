@@ -1801,7 +1801,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 
 ## Kits
 
-248 cases with a test · 1 with no test yet.
+248 cases with a test · 2 with no test yet.
 
 <details>
 <summary><b>The shelf</b> · 11</summary>
@@ -5160,9 +5160,10 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>No test yet</b> · 1</summary>
+<summary><b>No test yet</b> · 2</summary>
 
 - **Share link**, **Your Kits**, **Update** and **Delete…** on the real GitHub: by hand H10
+- A skill that says "Needs review" in the Kit's client goes in, with the copy that client loads
 
 </details>
 

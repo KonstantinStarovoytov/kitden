@@ -88,12 +88,11 @@ KIT_WHY = {
     "built_in": SOURCE_BUILT_IN_CODEX,
     "off": "Turned off here",
     "unknown": "Kitden does not know whether it loads here",
-    "other": "Another skill with this name loads here",
     "shadowed": "Another copy with this name loads instead",
     "twice": "It loads more than once here",
     "unresolved": "Kitden cannot tell which copy loads here",
 }
-CELL_WHY = {"off": "off", "unk": "unknown", "review": "other"}
+CELL_WHY = {"off": "off", "unk": "unknown"}
 
 
 def cursor_imports(adapters, found: list[str]) -> bool:
@@ -224,7 +223,8 @@ def _links(row: Row, own: set[str], by_id: dict[str, Item], via: bool):
 def kit_copy(state: str, held: list[str], loaded: set[str], shadowed: set[str]) -> dict:
     """The one copy (`id`) a Kit takes of a skill for a client, or why none (`why`):
     `state` is the client's cell, `held` its item ids in the row, and `loaded` and `shadowed` the
-    ids the client loads in the project and those another copy of the name hides there."""
+    ids the client loads in the project and those another copy of the name hides there. A cell that
+    needs a review goes as an On one: another client's copy does not change what this one loads."""
     if state in CELL_WHY:
         return {"why": KIT_WHY[CELL_WHY[state]]}
     mine = [i for i in held if i in loaded]

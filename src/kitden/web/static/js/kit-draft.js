@@ -18,7 +18,6 @@ export const KIT_WORDS = {
 export const KIT_WHY = {
   missing: (client) => `Not in ${CLIENT_NAMES[client] || client}`,
   same: "Another source has a skill with this name",
-  other: "Another skill with this name loads here",
   unresolved: "Kitden cannot tell which copy loads here",
 };
 
@@ -47,7 +46,8 @@ export function kitCopy(entry, mapped, client) {
   if (!cell || cell.state === "none" || (copies && !kit)) return { why: KIT_WHY.missing(client) };
   if (!kit) return { why: KIT_WHY.unresolved };
   if (kit.why) return { why: kit.why };
-  if (cell.state !== "on") return { why: cell.state === "review" ? KIT_WHY.other : KIT_WHY.unresolved };
+  // Needs review is about another client's copy: this client's own is known.
+  if (cell.state !== "on" && cell.state !== "review") return { why: KIT_WHY.unresolved };
   if (entry.same_name) return { why: KIT_WHY.same, alone: kit.id };
   return { id: kit.id };
 }
