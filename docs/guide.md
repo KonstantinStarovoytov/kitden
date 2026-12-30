@@ -52,6 +52,13 @@ on their own under **Can improve**.
 no change. **Your setup**, beside the cards, is a small map of your clients and the Kitden
 gateway; point at a card to see on it what the card is about.
 
+**In a narrow window** no words are cut. A card's client tiles and its button stand under its
+words. A row on **Changes** puts its time, its state and **Undo** under its title. A map wider
+than the window scrolls sideways and fades at the edge where it goes on. The line of tips at the
+foot of a map is for a mouse, so a narrow window or a touch screen does not show it. In a window
+under 1400 px wide **Details** are a little narrower, so the Library's map shows whole beside
+them.
+
 ## See what each agent loads
 
 The Project menu lists each project once: a git worktree is part of its main checkout, and a
