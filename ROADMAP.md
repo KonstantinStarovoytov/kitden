@@ -13,7 +13,7 @@ What Kitden does today and what comes next. Ideas and bugs:
   the Kit takes the copy its own client loads (#430).
 - Accept full GitHub browser links with www, query, fragment, or .git (#423)
 - **A search in a GitHub source forgives a small typing mistake:** `auditr` now finds
-  `agentic-actions-auditor`, after the exact results (#000)
+  `agentic-actions-auditor`, after the exact results (#431)
 
 ### 2.2.0
 
