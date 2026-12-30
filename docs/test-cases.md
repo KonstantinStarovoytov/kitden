@@ -7514,8 +7514,8 @@ answered one minute later and was gone after five.
 
 **Why:** a person adds a skill to a project and must have it in every session there.<br>
 **Needs:** the Claude app, signed in, with Claude Code 2.1.349 or later; the Cursor IDE; the test
-project as a git repository with one skill in git, and a worktree of it, and a skill that reads a
-file of its own.
+project as a git repository with one skill in git, and a worktree of it; also a skill, not in that
+project, that reads a file of its own.
 
 | # | Step | Expect |
 |---|---|---|

@@ -319,6 +319,15 @@ def test_the_first_link_of_a_project_says_what_it_opens(tmp_path):
     one, two = SkillLink(str(root), "a"), SkillLink(str(root), "b")
     said = [n["note"] for n in link_notes(change(one, two))]
     assert said == [SHARED_FOLDER.format(folder="atlas"), NEW_LOCAL_FILE.format(folder="atlas")]
+    beta = tmp_path.resolve() / "beta"
+    (beta / ".claude").mkdir(parents=True)
+    said = [n["note"] for n in link_notes(change(one, SkillLink(str(beta), "a")))]
+    assert said == [
+        SHARED_FOLDER.format(folder="atlas"),
+        NEW_LOCAL_FILE.format(folder="atlas"),
+        SHARED_FOLDER.format(folder="beta"),
+        NEW_LOCAL_FILE.format(folder="beta"),
+    ]
     (root / ".claude/settings.local.json").write_text("{}")
     assert [n["note"] for n in link_notes(change(one))] == [SHARED_FOLDER.format(folder="atlas")]
     move(one)

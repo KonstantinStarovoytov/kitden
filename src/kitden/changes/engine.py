@@ -1225,7 +1225,11 @@ class Engine:
             if link.take or not linked(link) or ours(link)
         }
         for link in links.values():
-            if wrong(link) and (reason := refusal(link)):
+            try:
+                reason = refusal(link) if wrong(link) else None
+            except OSError:
+                reason = f"{link.path} cannot be read"
+            if reason:
                 return self._blocked(change, f"{reason}, so nothing was changed")
 
         # The Keychain is checked first: if it cannot be reached, nothing else changes. The

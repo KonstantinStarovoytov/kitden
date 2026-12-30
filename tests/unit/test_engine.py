@@ -1675,6 +1675,22 @@ def test_undo_that_cannot_move_the_link_is_blocked_and_tried_again(tmp_path, mon
     assert holds_the_rule(root) == set()
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads every folder")
+def test_undo_is_blocked_when_the_shared_folder_cannot_be_read(tmp_path):
+    root, engine = skill_project(tmp_path), make_engine(tmp_path)
+    change = run_change(engine, add_steps(tmp_path, root, "tidy"))
+    copied, settings = root / ".claude/skills/tidy", root / ".claude/settings.local.json"
+    link = Path(change.steps[1].link.path)
+    before = digest(copied), os.readlink(link), settings.read_bytes()
+    link.parent.chmod(0)
+    try:
+        assert engine.undo(change.id).state is ChangeState.UNDO_BLOCKED
+    finally:
+        link.parent.chmod(0o755)
+    assert change.error == f"{link} cannot be read, so nothing was changed"
+    assert (digest(copied), os.readlink(link), settings.read_bytes()) == before
+
+
 def test_settings_the_client_wrote_during_apply_are_kept_when_a_link_fails(tmp_path, monkeypatch):
     import kitden.changes.engine as engine_module
 

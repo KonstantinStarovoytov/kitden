@@ -519,8 +519,9 @@ test('a skill and its link are one skill in the words', () => {
     { client: 'claude_code', name, mechanism: 'copy_folder', reaches: ['claude_code'] },
     { client: 'claude_code', name, mechanism: 'link_skill', reaches: null },
   ]);
-  const many = changeWords({ action: 'plugin.skills', steps }, { params: { plugin: 'toolbox@m' } });
-  assert.equal(many.done, 'Added 2 skills to Claude Code for all projects');
-  const one = changeWords({ action: 'skill.install', steps: steps.slice(0, 2) }, { params: {} });
-  assert.equal(one.title, 'Add tidy to Claude Code for all projects');
+  const here = target('project', '/Users/me/work/website', true); // a link is only made in a project
+  const many = changeWords({ action: 'plugin.skills', steps, target: here }, { params: { plugin: 'toolbox@m' } });
+  assert.equal(many.done, 'Added 2 skills to Claude Code in website');
+  const one = changeWords({ action: 'skill.install', steps: steps.slice(0, 2), target: here }, { params: {} });
+  assert.equal(one.title, 'Add tidy to Claude Code in website');
 });

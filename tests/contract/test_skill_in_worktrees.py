@@ -6,9 +6,11 @@ asks the model, so no account is needed, and the test stops the command there. T
 sandbox, and the real home folder is never touched.
 """
 
+import contextlib
 import json
 import os
 import re
+import signal
 import subprocess
 import threading
 from pathlib import Path
@@ -110,6 +112,13 @@ def first_message(lines) -> dict | None:
     return None
 
 
+def end_group(process: subprocess.Popen) -> None:
+    """End the command and everything it started, so nothing keeps its output open."""
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(process.pid, signal.SIGKILL)
+    process.kill()
+
+
 def skills_in(home: Path, folder: Path) -> tuple[str, list[str]]:
     """Claude Code's version and the skills it lists in `folder`; ("", []) when it never said.
     The command is stopped at that message, so a signed-in computer spends almost nothing."""
@@ -122,14 +131,15 @@ def skills_in(home: Path, folder: Path) -> tuple[str, list[str]]:
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
         text=True,
+        start_new_session=True,
     )
-    timer = threading.Timer(FIRST_MESSAGE_SECONDS, process.kill)
+    timer = threading.Timer(FIRST_MESSAGE_SECONDS, end_group, [process])
     timer.start()
     try:
         message = first_message(process.stdout)
     finally:
         timer.cancel()
-        process.kill()
+        end_group(process)
         process.wait(timeout=10)
         if process.stdout:
             process.stdout.close()
