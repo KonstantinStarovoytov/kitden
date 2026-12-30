@@ -7514,13 +7514,14 @@ answered one minute later and was gone after five.
 
 **Why:** a person adds a skill to a project and must have it in every session there.<br>
 **Needs:** the Claude app, signed in, with Claude Code 2.1.349 or later; the Cursor IDE; the test
-project as a git repository with one skill in git, and a worktree of it.
+project as a git repository with one skill in git, and a worktree of it, and a skill that reads a
+file of its own.
 
 | # | Step | Expect |
 |---|---|---|
-| 1 | In the **Library**, pick the test project and add a skill to Claude Code. **Apply** | The skill is On there |
+| 1 | In the **Library**, pick the test project and add a skill that reads a file of its own to Claude Code. **Apply** | The skill is On there |
 | 2 | In the app, start a session whose project folder is the worktree and run the skill | It runs |
-| 3 | The same in a new session in mode Manual, with a skill that reads a file of its own | It runs; note whether it asks before it reads the file |
+| 3 | The same in a new session in mode Manual | It runs; note whether it asks before it reads its file |
 | 4 | Start a session whose project folder is the main folder and look in the `/` menu | The skill is there once |
 | 5 | Open the project in Cursor and look at its skills | Note whether the skill is there once or twice |
 | 6 | **Undo** from **Changes**, then a new session in the worktree | The skill is gone; `.claude/kitden-shared` is gone |
