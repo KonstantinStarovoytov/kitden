@@ -530,7 +530,7 @@ How to read it:
 
 ## Library
 
-79 cases with a test · 6 with no test yet.
+80 cases with a test · 6 with no test yet.
 
 <details>
 <summary><b>Skills and groups</b> · 3</summary>
@@ -1736,7 +1736,7 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 </details>
 
 <details>
-<summary><b>Add into a project</b> · 3</summary>
+<summary><b>Add into a project</b> · 4</summary>
 
 <details>
 <summary>L151. An add in a project goes into it</summary>
@@ -1782,6 +1782,21 @@ On the sample served as `kitden open` serves a home, with GitHub answering from 
 | 1 | Setup: Codex has superpowers from other-market | — |
 | 2 | Open superpowers from demo-market; press **Add to Codex…**, tick **Codex**, then **Show changes** | The review says "Codex already has superpowers from other-market. It will load both." |
 | 3 | Press **Cancel**; drag superpowers onto Codex; press **Show changes** | The same words |
+
+</details>
+<details>
+<summary>L161. A skill added to a project earlier goes to its worktrees</summary>
+
+**Why:** a skill added before Kitden made links would stay missing in every worktree<br>
+**Test:** `test_skill_worktrees.py::test_an_older_project_skill_goes_to_the_worktrees_and_back`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: atlas is a git repository with its own skill deploy-notes; its worktree fix-it has another skill only | — |
+| 2 | Open deploy-notes on atlas; press **Add to worktrees…**, then **Show changes** | The review says "Add deploy-notes to worktrees in atlas"; nothing is written |
+| 3 | Press **Apply** | atlas's `.claude/kitden-shared` has a link to the skill; the card has no **Add to worktrees…** |
+| 4 | Press **Undo** | `.claude/kitden-shared` is gone; the skill is still in atlas |
 
 </details>
 

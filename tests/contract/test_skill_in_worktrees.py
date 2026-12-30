@@ -78,11 +78,28 @@ def site(tmp_path, monkeypatch):
     return SimpleNamespace(home=home, repo=repo, worktree=repo / ".claude/worktrees/w1")
 
 
-def add_probe(home: Path, repo: Path) -> None:
-    """Add the skill to the project through the page, as a person does."""
+@contextlib.contextmanager
+def page_of(home: Path):
+    """Kitden's page on this home."""
     app = create_app(lambda: build_inventory(home), token="tok", port=47800, home=home)
     with TestClient(app, base_url=ORIGIN, follow_redirects=False) as page:
         page.get("/?token=tok")
+        yield page
+
+
+def preview_and_apply(page, body: dict) -> list[str]:
+    """Preview the change, apply it, and give the mechanisms of its steps."""
+    preview = page.post("/api/changes/preview", json=body, headers=POST)
+    assert preview.status_code == 200, preview.text
+    change = preview.json()
+    applied = page.post(f"/api/changes/{change['id']}/apply", headers=POST).json()
+    assert applied["state"] == "verified", applied.get("error")
+    return [s["mechanism"] for s in change["steps"]]
+
+
+def add_probe(home: Path, repo: Path) -> None:
+    """Add the skill to the project through the page, as a person does."""
+    with page_of(home) as page:
         projects = page.get("/api/projects").json()
         project = next(p["id"] for p in projects if p["path"] == str(repo))
         body = {
@@ -90,12 +107,18 @@ def add_probe(home: Path, repo: Path) -> None:
             "targets": [{"client": "claude_code"}],
             "params": {"skill": "probe@skills", "project": project},
         }
-        preview = page.post("/api/changes/preview", json=body, headers=POST)
-        assert preview.status_code == 200, preview.text
-        change = preview.json()
-        assert "link_skill" in [s["mechanism"] for s in change["steps"]]
-        applied = page.post(f"/api/changes/{change['id']}/apply", headers=POST).json()
-        assert applied["state"] == "verified", applied.get("error")
+        assert "link_skill" in preview_and_apply(page, body)
+
+
+def take_duplicate(home: Path, repo: Path) -> None:
+    """Take Kitden's link to the project's skill away through the page, as a person does."""
+    with page_of(home) as page:
+        items = page.get("/api/items?client=claude_code&kind=skill").json()
+        probe = next(
+            i["id"] for i in items if i["name"] == "probe" and i.get("project") == str(repo)
+        )
+        body = {"action": "skill.unlink", "targets": [{"item": probe}], "params": {}}
+        assert preview_and_apply(page, body) == ["link_skill"]
 
 
 def first_message(lines) -> dict | None:
@@ -185,7 +208,7 @@ def test_a_worktree_with_no_skills_of_its_own_lists_it_once(site):
 
 
 def test_what_a_worktree_lists_when_the_skill_is_in_git(site, record_property):
-    # Not promised: only recorded (the design's "Known limits").
+    # This first list is not promised: only recorded (the design's "Known limits").
     add_probe(site.home, site.repo)
     git(site.repo, "add", ".claude/skills/probe")
     git(site.repo, "commit", "-qm", "Add probe")
@@ -195,3 +218,9 @@ def test_what_a_worktree_lists_when_the_skill_is_in_git(site, record_property):
     found = [s for s in skills if count([s], "probe")]
     record_property("probe in a worktree that has it in git", f"{version}: {found}")
     print(f"Claude Code {version} lists {found}")
+    # Recorded above, promised from here: with the link taken it is there once.
+    take_duplicate(site.home, site.repo)
+    version, skills = skills_in(site.home, site.worktree)
+    need_control(version, skills)
+    print(f"With the link taken it lists {[s for s in skills if count([s], 'probe')]}")
+    assert count(skills, "probe") == 1, (version, skills)
