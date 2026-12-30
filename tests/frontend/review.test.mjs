@@ -513,3 +513,14 @@ test('a short restart note joins the done words once, with no stop of its own', 
   // A change logged with the old words says them the same way.
   assert.equal(changeWords(step('Restart Codex (the app and any open CLI sessions) for this to take effect.')).done, 'Removed neon from Codex · Restart Codex (the app and any open CLI sessions)');
 });
+
+test('a skill and its link are one skill in the words', () => {
+  const steps = ['tidy', 'deploy'].flatMap((name) => [
+    { client: 'claude_code', name, mechanism: 'copy_folder', reaches: ['claude_code'] },
+    { client: 'claude_code', name, mechanism: 'link_skill', reaches: null },
+  ]);
+  const many = changeWords({ action: 'plugin.skills', steps }, { params: { plugin: 'toolbox@m' } });
+  assert.equal(many.done, 'Added 2 skills to Claude Code for all projects');
+  const one = changeWords({ action: 'skill.install', steps: steps.slice(0, 2) }, { params: {} });
+  assert.equal(one.title, 'Add tidy to Claude Code for all projects');
+});

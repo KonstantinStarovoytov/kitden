@@ -11,7 +11,7 @@ from starlette.testclient import TestClient
 from kitden.clients.base import same_place
 from kitden.discovery import Discovery, row_key
 from kitden.views.inventory import build_inventory
-from kitden.views.words import CODEX_PROJECT, PROJECT_TRUST, SHARED_PLACE
+from kitden.views.words import CODEX_PROJECT, PROJECT_TRUST, SHARED_FOLDER, SHARED_PLACE
 from kitden.web.app import create_app
 from tests.conftest import make_home, write_cursor_fixture_state
 from tests.unit.test_api_kits import outside_kitden
@@ -782,6 +782,7 @@ def test_a_skill_added_to_a_repository_gets_its_link_and_undo_takes_it(client):
         ("link_skill", "tidy"),
     ]
     assert change["target"]["project"] == str(root)
+    assert {"note": SHARED_FOLDER.format(folder="website")} in change["after"]
     assert _verb(client, change, "apply")["state"] == "verified"
     assert _links(root) == ["tidy"]
     rows = _items(client, "skill", pid(client, str(root)), group_key="project")

@@ -191,7 +191,7 @@ export function changeWords(change, previewBody) {
   } else if (change.action === "skill.limit") {
     what = `${verb} ${limitWords(previewBody && previewBody.params, clients)}`;
   } else if (change.action === "plugin.skills") {
-    what = `${verb} ${plural(steps.length, "skill", "skills")} to ${clients}`;
+    what = `${verb} ${plural(listed.length, "skill", "skills")} to ${clients}`;
   } else if (change.action === "project.align") {
     // In a project it names the folder; under All projects every add is for all projects.
     const project = previewBody && previewBody.params && previewBody.params.project;

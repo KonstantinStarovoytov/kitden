@@ -330,6 +330,23 @@ def test_removing_a_linked_project_skill_takes_its_link_and_undo_puts_it_back(cl
     assert (link / "SKILL.md").read_text() == own.read_text()
 
 
+def test_a_linked_skill_with_another_name_than_its_folder_loses_its_link(client):
+    offered = next(
+        client.home.glob(".claude/plugins/marketplaces/*/plugins/*/skills/tidy/SKILL.md")
+    )
+    offered.write_text(offered.read_text().replace("name: tidy\n", "name: Tidy up\n"))
+    root = _linked_tidy(client)
+    folder = root / ".claude/skills/tidy"
+    assert "name: Tidy up\n" in (folder / "SKILL.md").read_text()
+    item = _skill_item(client, "claude_code", "Tidy up", where=folder)
+    change = _remove(client, item["id"]).json()
+    assert [s["mechanism"] for s in change["steps"]] == ["remove_folder", "link_skill"]
+    assert len({s["name"] for s in change["steps"]}) == 1
+    assert _verb(client, change, "apply")["state"] == "verified"
+    assert not folder.exists()
+    assert not (root / ".claude/kitden-shared").exists()
+
+
 def test_a_linked_skill_whose_settings_broke_is_still_removed(client):
     root = _linked_tidy(client)
     (root / ".claude/settings.local.json").write_text("{ //")
