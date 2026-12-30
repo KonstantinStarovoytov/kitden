@@ -1706,3 +1706,19 @@ def test_a_crash_during_apply_names_the_link_and_the_settings(tmp_path):
     kept = make_engine(tmp_path).changes[change.id]
     assert kept.state is ChangeState.RESTORED
     assert f"Compare {kept.steps[0].link.path}, {kept.steps[0].link.settings} with" in kept.error
+
+
+def test_undo_of_a_removal_passes_a_persons_own_link(tmp_path):
+    root, engine = skill_project(tmp_path), make_engine(tmp_path)
+    run_change(engine, add_steps(tmp_path, root, "tidy", link=False))
+    skill = root / ".claude/skills/tidy/SKILL.md"
+    text = skill.read_bytes()
+    move(SkillLink(str(root), "deploy"))  # makes the folder a person's link sits in
+    own = root / ".claude/kitden-shared/.claude/skills/tidy"
+    own.symlink_to("../../../skills/deploy")
+    change = run_change(engine, remove_steps_of(root, "tidy"), "skill.remove")
+    assert not skill.exists()
+    assert engine.undo(change.id).state is ChangeState.UNDONE, change.error
+    assert skill.read_bytes() == text
+    assert os.readlink(own) == "../../../skills/deploy"
+    assert listed(str(root))

@@ -45,6 +45,11 @@ def linked(link: SkillLink) -> bool:
     return os.path.islink(link.path)
 
 
+def ours(link: SkillLink) -> bool:
+    """Whether the link at the path is the one Kitden makes."""
+    return linked(link) and os.readlink(link.path) == _target(link)
+
+
 def listed(project: str) -> bool:
     """Whether the local settings name the shared folder. False when they cannot be read."""
     link = SkillLink(project, "")
@@ -83,7 +88,7 @@ def refusal(link: SkillLink) -> str | None:
     for folder in _folders(link):
         if os.path.lexists(folder) and not os.path.isdir(folder):
             return f"{folder} is not a folder"
-    if os.path.lexists(link.path) and not _is_ours(link):
+    if os.path.lexists(link.path) and not ours(link):
         return f"{link.path} was not made by Kitden"
     return None
 
@@ -93,7 +98,7 @@ def move(link: SkillLink) -> None:
     Settings that cannot be edited raise before anything changes."""
     _directories(_read(link.settings))
     if link.take:
-        if _is_ours(link):
+        if ours(link):
             os.unlink(link.path)
     else:
         os.makedirs(os.path.dirname(link.path), exist_ok=True)
@@ -110,9 +115,9 @@ def move(link: SkillLink) -> None:
 
 def wrong(link: SkillLink) -> str | None:
     """Why the disk is not as `move` leaves it. None when it is."""
-    if link.take and _is_ours(link):
+    if link.take and ours(link):
         return f"{link.path} is still there"
-    if not link.take and not _is_ours(link):
+    if not link.take and not ours(link):
         return f"{link.path} is not there"
     if _links(link):
         if not os.path.lexists(_ignore(link)):
@@ -156,7 +161,7 @@ def _after(disk: _Disk, link: SkillLink) -> _Disk:
     """The pretend disk once `move` has run."""
     if not link.take:
         names = disk.links | {link.name}
-    elif linked(link) and not _is_ours(link):
+    elif linked(link) and not ours(link):
         names = disk.links  # a person's link stays
     else:
         names = disk.links - {link.name}
@@ -182,11 +187,6 @@ def _diff(link: SkillLink, before: _Disk, after: _Disk) -> str:
 
 def _target(link: SkillLink) -> str:
     return f"../../../skills/{link.name}"
-
-
-def _is_ours(link: SkillLink) -> bool:
-    """Whether the link at the path is the one Kitden makes."""
-    return linked(link) and os.readlink(link.path) == _target(link)
 
 
 def _ignore(link: SkillLink) -> Path:

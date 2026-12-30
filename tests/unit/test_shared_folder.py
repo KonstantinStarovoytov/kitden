@@ -13,6 +13,7 @@ from kitden.changes.shared_folder import (
     linked,
     listed,
     move,
+    ours,
     previews,
     refusal,
     reverse,
@@ -256,3 +257,16 @@ def test_taking_leaves_a_persons_own_link_and_the_string(project):
     move(link(project, take=True))
     assert os.readlink(own) == "../../../skills/deploy"
     assert listed(str(project)) and wrong(link(project, take=True)) is None
+
+
+def test_only_the_link_kitden_makes_is_ours(project):
+    assert not ours(link(project))  # nothing there
+    move(link(project))
+    assert ours(link(project)) and ours(link(project, take=True))
+    path = project / ".claude/kitden-shared/.claude/skills/tidy"
+    path.unlink()
+    path.symlink_to("../../../skills/deploy")
+    assert not ours(link(project))
+    path.unlink()
+    path.write_text("mine")
+    assert not ours(link(project))

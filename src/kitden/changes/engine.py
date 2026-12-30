@@ -39,6 +39,7 @@ from kitden.changes.shared_folder import (
     link_of,
     linked,
     move,
+    ours,
     previews,
     refusal,
     reverse,
@@ -1217,6 +1218,12 @@ class Engine:
             link = link_of(step.folder_copy.target) if step.folder_copy.project else None
             if link is not None and linked(link):
                 links.setdefault(link.path, reverse(link))
+        # A person's own link where Kitden's would go back stays, and never stops the rest.
+        links = {
+            path: link
+            for path, link in links.items()
+            if link.take or not linked(link) or ours(link)
+        }
         for link in links.values():
             if wrong(link) and (reason := refusal(link)):
                 return self._blocked(change, f"{reason}, so nothing was changed")
