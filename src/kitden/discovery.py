@@ -270,7 +270,7 @@ def skills_sh_found(query: str) -> list[dict]:
     if joined != query:
         try:
             more = ask(joined)
-        except (OSError, ValueError):
+        except (OSError, HTTPException, ValueError):
             more = []
         seen = {(r.get("name"), r.get("source")) for r in rows}
         rows += [r for r in more if (r.get("name"), r.get("source")) not in seen]

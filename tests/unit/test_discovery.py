@@ -133,10 +133,11 @@ def test_one_word_and_a_hyphened_name_ask_skills_sh_once(tmp_path, monkeypatch):
     assert asked == ["tidy", "design-review"]
 
 
-def test_a_failed_second_ask_keeps_the_first_answer(tmp_path, monkeypatch):
+@pytest.mark.parametrize("error", [OSError("offline"), IncompleteRead(b"")])
+def test_a_failed_second_ask_keeps_the_first_answer(tmp_path, monkeypatch, error):
     def read(url):
         if "design-review" in url:
-            raise OSError("offline")
+            raise error
         return {"skills": [_skill("web-design-guidelines", "a/b", 5)]}
 
     monkeypatch.setattr(discovery, "read_json", read)
