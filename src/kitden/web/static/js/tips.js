@@ -39,6 +39,7 @@ const RULES = [
   // Let agents read this setup: the client's kitden entry.
   [/^Remove…$/, () => "Takes the kitden entry out of this client, so its agent no longer reads this setup. Undo puts it back."],
   [/^Remove (direct|old) entry…$/, () => "The client loads this server through the gateway already, so its own entry is a second copy."],
+  [/^Remove duplicate…$/, () => "Only Kitden's link goes. The skill stays."],
   [/^Keep one…$/, () => "More than one copy loads. You pick the one to keep; the others are taken out."],
   [/^Keep this one…$/, () => "The other copies are taken out; this one stays."],
   [/^Open a Kit…$/, () => "Compares a Kit file with one project. It only reads: nothing is added or kept."],

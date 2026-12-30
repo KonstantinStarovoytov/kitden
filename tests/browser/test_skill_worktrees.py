@@ -48,6 +48,7 @@ def test_an_older_project_skill_goes_to_the_worktrees_and_back(page, demo):
     undo = page.get_by_role("button", name="Undo")
     expect(undo).to_be_visible()
     assert (link / "SKILL.md").is_file()
+    assert link.is_symlink()
     follow(page, on_map())
     follow(page, there)
     opened(page, "deploy-notes")

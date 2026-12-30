@@ -163,16 +163,19 @@ def test_where_kitden_cannot_link_nothing_is_offered(client, why):
     elif why == "foreign folder":
         (root / ".claude/kitden-shared").mkdir()
     assert "worktrees" not in card(client, root)["can"]
-    item = card(client, root)["items"]["claude_code"][0]
-    assert ask(client, "skill.link", item).status_code == 422
+    answer = ask(client, "skill.link", card(client, root)["items"]["claude_code"][0])
+    said = f"{STYLE} cannot be added to worktrees here"
+    assert (answer.status_code, answer.json()["detail"]) == (422, said)
 
 
 def test_a_skill_of_all_projects_has_neither_action(client):
-    make_trees(_repo(client.home), ["lacks"])
+    root = _repo(client.home)
+    make_trees(root, ["lacks"])
     items = client.get("/api/items?client=claude_code&kind=skill").json()
-    item = next(i["id"] for i in items if not i.get("project"))
+    item = next(i for i in items if i["scope"] == "user")
+    assert "worktrees" not in card(client, root, item["name"])["can"]
     for action in ("skill.link", "skill.unlink"):
-        assert ask(client, action, item).status_code == 422
+        assert ask(client, action, item["id"]).status_code == 422
 
 
 def test_a_card_without_worktrees_does_not_change(client):

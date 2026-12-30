@@ -130,8 +130,9 @@ alone: **Add skills to …** in the plugin's **Details**. With Claude Code 2.1.3
 later, a skill added to Claude Code in a project at a git repository's root also reaches the
 project's worktrees: Kitden keeps a link to it in `.claude/kitden-shared` and names that folder in
 `.claude/settings.local.json`. Sessions of the project may read that folder without asking. For a
-skill that was in the project before, press **Add to worktrees…** in its **Details**. When every
-worktree has the skill from git as well, **Remove duplicate…** takes the link away; the skill stays.
+skill that was in the project before, **Add to worktrees…** is in its **Details** when a worktree
+lacks the skill. When every worktree has the skill from git as well, **Remove duplicate…** takes the
+link away; the skill stays.
 
 Kitden refuses an add that would not be for that project alone:
 

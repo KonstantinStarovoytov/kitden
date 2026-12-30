@@ -290,5 +290,7 @@ def test_a_link_and_a_removal_of_one_skill_clash():
     parts = [Part("a", "Remove tidy", [gone]), Part("b", "Add tidy", [make])]
     said = SAME.format(other="Remove tidy", what="folder")
     assert first_clash(parts) == (said, "b")
+    said = SAME.format(other="Add tidy", what="folder")
+    assert first_clash(parts[::-1]) == (said, "a")
     # A removal takes its own link: one row, no clash.
     assert first_clash([Part("a", "Remove tidy", [gone, make])]) is None

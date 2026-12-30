@@ -411,23 +411,29 @@ def worktree_step(
     """What Kitden can do now for this skill in the project's worktrees (`worktree_skills`): the
     action and its one step, or None."""
     adapter = adapters.get(item.client)
-    if not trees or adapter is None or item.project is None or SKILL_REMOVE not in item.actions:
-        return None
-    if item.source.path is None:
+    if (
+        not trees
+        or adapter is None
+        or item.project is None
+        or item.source.path is None
+        or SKILL_REMOVE not in item.actions
+    ):
         return None
     folder = Path(item.source.path).parent
     if not same_place(folder.parent, adapter.skills_place(item.project)):
         return None
-    have = [folder.name in names for names in trees]
-    step = adapter.skill_link_step(item.project, folder.name, take=True)
-    if step is not None:
-        action, wanted = SKILL_UNLINK, all(have)
-    else:
-        action, wanted = SKILL_LINK, not all(have)
-        step = adapter.skill_link_step(item.project, folder.name) if wanted else None
-    if step is None or not wanted:
+
+    def offer(action: str, step: Step) -> tuple[str, Step]:
+        return action, replace(step, name=item.name, restart_note=adapter.skill_note or None)
+
+    all_have = all(folder.name in names for names in trees)
+    taken = adapter.skill_link_step(item.project, folder.name, take=True)
+    if taken is not None:
+        return offer(SKILL_UNLINK, taken) if all_have else None
+    if all_have:
         return None
-    return action, replace(step, name=item.name, restart_note=adapter.skill_note or None)
+    made = adapter.skill_link_step(item.project, folder.name)
+    return offer(SKILL_LINK, made) if made is not None else None
 
 
 def worktree_steps(adapters: dict[str, ClientAdapter], item: Item, action: str) -> list[Step]:
