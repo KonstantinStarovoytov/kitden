@@ -71,8 +71,14 @@ def test_the_update_buttons_mark_keeps_3_to_1_on_its_fill_in_both_themes():
         assert contrast(theme["--on-danger"], theme["--danger"]) >= 3
 
 
+def test_the_knob_of_a_switch_that_is_on_keeps_3_to_1_on_its_track_in_both_themes():
+    # White on the dark theme's light accent was 2.2:1; the knob there is dark.
+    for theme in (LIGHT, DARK):
+        assert contrast(theme["--knob-on"], theme["--route"]) >= 3
+
+
 def test_system_dark_theme_has_the_same_success_tokens():
-    for name in ("--success", "--on-success"):
+    for name in ("--success", "--on-success", "--knob-on"):
         assert DARK_AUTO[name] == DARK_RULE[name]
 
 

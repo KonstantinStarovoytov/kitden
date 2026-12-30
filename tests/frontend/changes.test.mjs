@@ -372,9 +372,11 @@ test('Details show Project, State, Backup, Takes effect, Clients and History', a
     ['Clients', '2 clients'],
     ['History', `${time} Preview${time} Applied${time} Checked`],
   ]);
-  // The history's steps are joined by arrows, none before the first.
+  // The history's steps are joined by arrows, none before the first. An arrow stands inside the
+  // step after it, so a line that wraps starts with its arrow and never ends in one.
   const history = byClass(drawer, 'p-hist')[0];
-  assert.deepEqual(history.children.map((n) => n.dataset.icon || text(n)), [`${time} Preview`, 'arrow-right', `${time} Applied`, 'arrow-right', `${time} Checked`]);
+  assert.deepEqual(history.children.map((n) => n.className), ['p-step', 'p-step', 'p-step']);
+  assert.deepEqual(history.children.map((n) => n.children.map((part) => part.dataset.icon || text(part))), [[`${time} Preview`], ['arrow-right', `${time} Applied`], ['arrow-right', `${time} Checked`]]);
   // Every row of the change is named.
   assert.deepEqual(byClass(drawer, 'p-rows')[0].children.map(text), ['Allow Push files c1', 'Turned off Code review c1']);
   // The other states, in words that are true for each.

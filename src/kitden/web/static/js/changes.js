@@ -403,13 +403,16 @@ function clientsValue(clients) {
   return node;
 }
 
-// Each point of the change in order, joined by arrows: "14:02 Preview → 14:02 Applied → …".
+// Each point of the change in order, joined by arrows: "14:02 Preview → 14:02 Applied → …". An
+// arrow stands with the step after it, so a line that wraps starts with its arrow.
 function historyNode(entry) {
   const box = el("span", "p-hist");
   const steps = entry.history.flatMap(({ time, state }) => (HISTORY[state] || [stateWord(state, entry.technical.error)]).map((word) => `${clock(time)} ${word}`));
   steps.forEach((step, index) => {
-    if (index) box.append(icon("arrow-right", 11));
-    box.append(el("span", null, step));
+    const part = el("span", "p-step");
+    if (index) part.append(icon("arrow-right", 11));
+    part.append(el("span", null, step));
+    box.append(part);
   });
   return box;
 }
