@@ -23,6 +23,18 @@ refuses that add. Apply checks the place again: if it changed since the preview,
 preview is written. A marketplace the plugin needs is still added for the user. Kitden does not
 look for links from other projects into this one.
 
+## Skills in a project's worktrees
+
+A skill added into a Claude Code project at a git repository's root also reaches the project's
+git worktrees. Kitden links the skill in the project's `.claude/kitden-shared` and adds that
+folder to `permissions.additionalDirectories` in the project's `.claude/settings.local.json`.
+This is a permission: Claude Code sessions of the project may read that folder without asking.
+The review says so the first time. It is one change with the add, with a backup and an Undo,
+and Remove takes the link and the setting away. Kitden does not do it when the project is not a
+repository's root or is the home folder, when `.claude` is a link, or when the settings file is
+not strict JSON; the add is then the ordinary one. A link is never made to a skill folder that
+is gone. Codex and Cursor are not covered.
+
 ## Library filters
 
 The map accepts only known task ids from the page address. Filtering skills and correcting

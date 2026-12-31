@@ -17,8 +17,9 @@ nothing from it.
   Codex skill, plugin or MCP server on or off and press Apply, Kitden writes its `enabled` key in
   `config.toml`, or in a trusted project's `.codex/config.toml`, with a backup you can undo.
   When you add a skill to a git project for Claude Code and press Apply, Kitden also links it in the
-  project's `.claude/kitden-shared` and names that folder in the project's
-  `.claude/settings.local.json`, with an Undo.
+  project's `.claude/kitden-shared` and names that folder in `permissions.additionalDirectories` of
+  the project's `.claude/settings.local.json`, which lets Claude Code sessions of the project read
+  that folder without asking, with an Undo.
   For Codex it also reads each cached plugin's `plugin.json`, for the plugin's name, Codex's own
   skills in `skills/.system` of the Codex home and `[skills.bundled]` in its `config.toml`, to list
   those skills and tell whether they are off. It reads the
@@ -184,7 +185,9 @@ nothing from it.
   your own app, your browser opens the service's page with the app's Client ID, and the Client ID
   and the secret, if you gave one, go to the service with the token request. The gateway sends
   them again when it refreshes the token. They go nowhere else.
-- To read the catalogs you open and the GitHub sources you add.
+- To read the catalogs you open and the GitHub sources you add. A search in skills.sh whose words
+  are typed apart is asked twice: once as typed, and once with the words joined by `-`. Both
+  requests carry only your search words.
 - When you make a Kit and agree to it, to download from GitHub the public copy of a skill you
   matched to a catalog result, so its files can be compared with yours. It is kept in the
   `discovery` folder, as for an add. Never in the demo.
