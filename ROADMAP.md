@@ -1,13 +1,13 @@
 # Kitden roadmap
 
-Last updated: 2026-12-30
+Last updated: 2026-12-31
 
 What Kitden does today and what comes next. Ideas and bugs:
 [open an issue](https://github.com/KonstantinStarovoytov/kitden/issues).
 
 ## Done
 
-### Not yet released
+### 2.3.0
 
 - **A Kit takes a skill that needs a review:** when another client has other files under that name,
   the Kit takes the copy its own client loads (#430).
