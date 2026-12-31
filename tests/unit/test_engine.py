@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import stat
 from pathlib import Path
 
@@ -1509,6 +1510,12 @@ def run_change(engine, steps, action="skill.install"):
     return change
 
 
+def old_skill(tmp_path, engine, root, name="tidy"):
+    """A project skill added before Kitden made links."""
+    run_change(engine, add_steps(tmp_path, root, name, link=False))
+    return root / ".claude/skills" / name
+
+
 def holds_the_rule(root):
     """The links there now; fails when the string and the .gitignore do not go with them."""
     skills = root / ".claude/kitden-shared/.claude/skills"
@@ -1711,6 +1718,7 @@ def test_settings_the_client_wrote_during_apply_are_kept_when_a_link_fails(tmp_p
 
 def test_a_crash_during_apply_names_the_link_and_the_settings(tmp_path):
     root, engine = skill_project(tmp_path), make_engine(tmp_path)
+    old_skill(tmp_path, engine, root)
     change = engine.preview("skill.install", [link_step(root, "tidy")])
 
     def crash(change_id, done, total, step):
@@ -1738,3 +1746,66 @@ def test_undo_of_a_removal_passes_a_persons_own_link(tmp_path):
     assert skill.read_bytes() == text
     assert os.readlink(own) == "../../../skills/deploy"
     assert listed(str(root))
+
+
+def test_a_link_alone_is_made_and_undone_after_a_restart(tmp_path):
+    root, engine = skill_project(tmp_path), make_engine(tmp_path)
+    skill = old_skill(tmp_path, engine, root)
+    before = digest(skill)
+    change = run_change(engine, [link_step(root, "tidy")], "skill.link")
+    assert holds_the_rule(root) == {"tidy"}
+    again = make_engine(tmp_path)
+    assert again.undo(change.id).state is ChangeState.UNDONE
+    assert holds_the_rule(root) == set()
+    assert not (root / ".claude/settings.local.json").exists()
+    assert digest(skill) == before
+
+
+def test_a_link_taken_alone_comes_back_with_undo(tmp_path):
+    root, engine = skill_project(tmp_path), make_engine(tmp_path)
+    run_change(engine, add_steps(tmp_path, root, "tidy"))
+    settings = (root / ".claude/settings.local.json").read_bytes()
+    change = run_change(engine, [link_step(root, "tidy", take=True)], "skill.unlink")
+    assert holds_the_rule(root) == set()
+    assert (root / ".claude/skills/tidy/SKILL.md").is_file()
+    assert engine.undo(change.id).state is ChangeState.UNDONE
+    assert holds_the_rule(root) == {"tidy"}
+    assert (root / ".claude/settings.local.json").read_bytes() == settings
+
+
+def test_a_skill_added_through_a_linked_path_gets_its_link(tmp_path):
+    root, engine = skill_project(tmp_path), make_engine(tmp_path)
+    alias = tmp_path / "alias"
+    alias.symlink_to(root, target_is_directory=True)
+    steps = add_steps(tmp_path, root, "tidy")
+    # The copy names the project as the person wrote it; the link names its real path.
+    steps[0].copy.target = str(alias / ".claude/skills/tidy")
+    steps[0].copy.project = str(alias)
+    run_change(engine, steps)
+    assert holds_the_rule(root) == {"tidy"}
+
+
+def test_no_link_is_made_to_a_skill_that_is_gone(tmp_path):
+    root, engine = skill_project(tmp_path), make_engine(tmp_path)
+    gone = f"{root}/.claude/skills/tidy is not there"
+    with pytest.raises(ChangeRefusedError) as refused:
+        engine.preview("skill.link", [link_step(root, "tidy")])
+    assert str(refused.value) == f"{gone}; nothing is changed"
+    skill = old_skill(tmp_path, engine, root)
+    change = engine.preview("skill.link", [link_step(root, "tidy")])
+    shutil.rmtree(skill)
+    assert engine.apply(change.id).state is ChangeState.STALE
+    assert change.error == f"{gone}; review the change again"
+    assert not (root / ".claude/kitden-shared").exists()
+
+
+def test_undo_of_a_taken_link_waits_for_its_skill(tmp_path):
+    root, engine = skill_project(tmp_path), make_engine(tmp_path)
+    run_change(engine, add_steps(tmp_path, root, "tidy"))
+    taken = run_change(engine, [link_step(root, "tidy", take=True)], "skill.unlink")
+    removed = run_change(engine, remove_steps_of(root, "tidy")[:1], "skill.remove")
+    assert engine.undo(taken.id).state is ChangeState.UNDO_BLOCKED
+    assert taken.error == f"{root}/.claude/skills/tidy is not there, so nothing was changed"
+    assert engine.undo(removed.id).state is ChangeState.UNDONE
+    assert engine.undo(taken.id).state is ChangeState.UNDONE
+    assert holds_the_rule(root) == {"tidy"}

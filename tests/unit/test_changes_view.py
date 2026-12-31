@@ -665,3 +665,12 @@ def test_the_link_of_an_added_skill_is_no_second_skill():
     change = _change("skill.install", [_copy_step("deploy", SITE), step])
     assert _skill_steps(change) == [("skill.install", change.steps[0])]
     assert _technical([], change, None)["backups"] == ["/b/0-settings.local.json"]
+
+
+@pytest.mark.parametrize("action", ["skill.link", "skill.unlink"])
+def test_a_link_alone_offers_no_chat_check(action):
+    link = SkillLink(SITE, "deploy", take=action == "skill.unlink")
+    step = Step("claude_code", Scope.PROJECT, "deploy", mechanism=LINK_SKILL, link=link)
+    change = _change(action, [step])
+    assert _skill_steps(change) == []
+    assert _offer([change], _lines(change, ("verified", VERIFIED)), [SITE])[MADE] == (None, False)

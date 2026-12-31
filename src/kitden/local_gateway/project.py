@@ -112,10 +112,27 @@ def place_of(project: str) -> Place:
             text = (listed / name / "gitdir").read_text().strip()
         except (OSError, ValueError):
             continue
-        trees.add(os.path.dirname(os.path.normpath(text)))
+        # A relative path is relative to git's folder of the worktree; joining an absolute one
+        # keeps it as it is.
+        trees.add(os.path.dirname(os.path.normpath(os.path.join(listed / name, text))))
     place = Place(project, frozenset(trees))
     _places[project] = (seen, place)
     return place
+
+
+def worktree_skills(project: str) -> list[set[str]]:
+    """The names in `.claude/skills` of each worktree of the project that has that folder. One
+    whose folder is gone, or that has none of its own, is left out: Claude Code reads the main
+    folder's skills there. Empty when one of them cannot be read: then nothing is known."""
+    found = []
+    for tree in place_of(project).worktrees:
+        try:
+            found.append(set(os.listdir(Path(tree, ".claude/skills"))))
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError:
+            return []
+    return found
 
 
 def _real(path: str | Path) -> Path:

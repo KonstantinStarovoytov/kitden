@@ -525,3 +525,10 @@ test('a skill and its link are one skill in the words', () => {
   const one = changeWords({ action: 'skill.install', steps: steps.slice(0, 2), target: here }, { params: {} });
   assert.equal(one.title, 'Add tidy to Claude Code in website');
 });
+
+test('a link of a project skill says worktrees, and its removal says duplicate', () => {
+  const steps = [{ client: 'claude_code', name: 'tidy', mechanism: 'link_skill', reaches: null, restart_note: 'Start a new chat.' }];
+  const here = target('project', '/Users/me/work/website', true);
+  assert.deepEqual(changeWords({ action: 'skill.link', steps, target: here }, { params: {} }), { title: 'Add tidy to worktrees in website', done: 'Added tidy to worktrees in website · Start a new chat' });
+  assert.deepEqual(changeWords({ action: 'skill.unlink', steps, target: here }, { params: {} }), { title: 'Remove the duplicate of tidy in website', done: 'Removed the duplicate of tidy in website · Start a new chat' });
+});

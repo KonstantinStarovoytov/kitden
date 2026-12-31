@@ -23,6 +23,7 @@ const DONE_WORDS = {
   "gateway.remove": "Removed", "gateway.put_back": "Put", "gateway.move_out": "Moved", "mcp.add": "Added",
   "gateway.keychain": "Moved", "gateway.add": "Added", "skill.rule": "Turned off", "skill.limit": "Set",
   "gateway.sign_in": "Signed in",
+  "skill.link": "Added", "skill.unlink": "Removed the duplicate of",
 };
 
 // Actions whose words say "from" a client.
@@ -145,6 +146,8 @@ export function changeWords(change, previewBody) {
     "gateway.sign_in": `Sign in to ${server} again`,
     "gateway.add": `Add ${added} to the Kitden gateway`,
     "skill.rule": off ? `Turn off ${short}` : `Make ${short} follow all projects`,
+    "skill.link": `Add ${names} to worktrees`,
+    "skill.unlink": `Remove the duplicate of ${names}`,
     "skill.limit": `Set ${limitWords(previewBody && previewBody.params, clients)}`,
   }[change.action] || change.action;
   // A skill set to Name only is neither off nor back to the shared rule.
@@ -188,6 +191,10 @@ export function changeWords(change, previewBody) {
     what = `${verb} ${added} to the Kitden gateway`;
   } else if (change.action === "skill.rule") {
     what = nameOnly ? `${short} is Name only` : off ? `${verb} ${short}` : onForAll ? `Turned on ${short}` : `${short} follows all projects`;
+  } else if (change.action === "skill.link") {
+    what = `${verb} ${short} to worktrees`;
+  } else if (change.action === "skill.unlink") {
+    what = `${verb} ${short}`;
   } else if (change.action === "skill.limit") {
     what = `${verb} ${limitWords(previewBody && previewBody.params, clients)}`;
   } else if (change.action === "plugin.skills") {

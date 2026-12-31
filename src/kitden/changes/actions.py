@@ -54,6 +54,7 @@ from kitden.local_gateway.keychain import (
     resolve_entry,
     run_security,
 )
+from kitden.local_gateway.project import worktree_skills
 from kitden.local_gateway.settings import (
     START_TIME,
     load_settings,
@@ -121,6 +122,8 @@ GATEWAY_ACCESS = "gateway.access"  # one secret of a held server replaced or rem
 MCP_ADD = "mcp.add"  # a direct server one client has, added to other clients
 PROJECT_ALIGN = "project.align"  # what one client loads in a project, added to the others
 SKILL_RULE = "skill.rule"  # a skill, or a plugin in one project, turned off by a settings rule
+SKILL_LINK = "skill.link"  # give a project's skill to the project's worktrees
+SKILL_UNLINK = "skill.unlink"  # take that link away: every worktree has the skill itself
 SKILL_LIMIT = "skill.limit"  # Claude Code's skill list limit: its share of the window
 
 NEEDS_COMMAND = "The setup server needs the absolute path of the kitden command"
@@ -400,6 +403,48 @@ def skill_remove_steps(
     link = adapter.skill_link_step(item.project, folder.name, take=True)
     # One name for both steps: the item's can differ from its folder's.
     return [step] if link is None else [step, replace(link, name=step.name)]
+
+
+def worktree_step(
+    adapters: dict[str, ClientAdapter], item: Item, trees: list[set[str]]
+) -> tuple[str, Step] | None:
+    """What Kitden can do now for this skill in the project's worktrees (`worktree_skills`): the
+    action and its one step, or None."""
+    adapter = adapters.get(item.client)
+    if (
+        not trees
+        or adapter is None
+        or item.project is None
+        or item.source.path is None
+        or SKILL_REMOVE not in item.actions
+    ):
+        return None
+    folder = Path(item.source.path).parent
+    if not same_place(folder.parent, adapter.skills_place(item.project)):
+        return None
+
+    def offer(action: str, step: Step) -> tuple[str, Step]:
+        return action, replace(step, name=item.name, restart_note=adapter.skill_note or None)
+
+    all_have = all(folder.name in names for names in trees)
+    taken = adapter.skill_link_step(item.project, folder.name, take=True)
+    if taken is not None:
+        return offer(SKILL_UNLINK, taken) if all_have else None
+    if all_have:
+        return None
+    made = adapter.skill_link_step(item.project, folder.name)
+    return offer(SKILL_LINK, made) if made is not None else None
+
+
+def worktree_steps(adapters: dict[str, ClientAdapter], item: Item, action: str) -> list[Step]:
+    """The step of `action`, when that is still what the worktrees need; else a ValueError."""
+    trees = worktree_skills(item.project) if item.project else []
+    found = worktree_step(adapters, item, trees)
+    if found is None or found[0] != action:
+        if action == SKILL_LINK:
+            raise ValueError(f"{item.name} cannot be added to worktrees here")
+        raise ValueError(f"{item.name} has no duplicate to remove here")
+    return [found[1]]
 
 
 def plugin_steps(adapters: dict[str, ClientAdapter], item: Item, enable: bool) -> list[Step]:

@@ -50,7 +50,9 @@ from kitden.changes.actions import (
     SETUP_SERVER_UPDATE,
     SKILL_INSTALL,
     SKILL_LIMIT,
+    SKILL_LINK,
     SKILL_RULE,
+    SKILL_UNLINK,
     NeedsAccess,
     access_steps,
     add_refusals,
@@ -77,6 +79,7 @@ from kitden.changes.actions import (
     skill_steps,
     tools_to_read,
     update_steps,
+    worktree_steps,
 )
 from kitden.changes.align import align_steps
 from kitden.changes.backup import ChangeStore, hidden
@@ -2031,6 +2034,11 @@ def create_app(
             readers = skill_readers(state.inventory, items[0])
             keeps = skill_keepers(state.inventory, items[0], readers)
             steps = skill_remove_steps(adapters, items[0], readers, keeps)
+        elif action in (SKILL_LINK, SKILL_UNLINK):
+            items = _items(targets)
+            if len(items) != 1 or items[0] is None:
+                raise ValueError("Choose one known item.")
+            steps = worktree_steps(adapters, items[0], str(action))
         elif action in (REMOVE_DIRECT, PLUGIN_ENABLE, PLUGIN_DISABLE, PLUGIN_REMOVE):
             items = _items(targets)
             # A direct entry may go from several clients at once; a plugin is one item.
