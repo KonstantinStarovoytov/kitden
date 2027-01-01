@@ -3051,7 +3051,41 @@ def test_a_map_wider_than_its_box_fades_the_edge_it_goes_on_past():
     assert f"mask-image: linear-gradient(to right, {stops}, transparent)" in fade
 
 
-def test_between_a_phone_and_900_px_the_project_and_the_search_share_a_row():
-    mid = CSS.split("@media (min-width: 561px) and (max-width: 900px) {")[1].split("\n}\n")[0]
-    assert ".where-box, .topbar:has(.scan-status:not(:empty)) .where-box { flex: 0 1 auto; }" in mid
-    assert ".search { flex: 1 1 200px; order: 0; }" in mid
+def test_under_900_px_the_project_and_the_search_share_a_row():
+    narrow = CSS.split("@media (max-width: 900px) {")[1].split("\n}\n")[0]
+    assert ".where-box { flex: 0 1 auto; }" in narrow
+    assert ".search { flex: 1 1 200px; }" in narrow
+    assert "flex: 1 1 100%" not in narrow
+
+
+def test_under_560_px_the_search_folds_into_its_loupe_and_opens_in_the_row():
+    # The block's rules start two spaces in; `rule` reads them from a line's start.
+    block = CSS.split("@media (max-width: 560px) {")[-1].split("\n}\n")[0]
+    phone = re.sub(r"^  ", "", block, flags=re.MULTILINE)
+    opened = ".search:is(:focus-within, :has(> input:not(:placeholder-shown)))"
+    assert ".topbar { flex-wrap: nowrap; }" in phone
+    assert ".where-word { display: none; }" in phone
+    folded = rule(".search", phone)
+    assert "flex: 0 0 auto" in folded and "margin-left: auto" in folded and "order: 2" in folded
+    assert "transition: flex-grow 180ms var(--calm), min-width 180ms var(--calm)" in folded
+    # The text box keeps the focus it is given: it has no width, and is never taken off the page.
+    hidden = rule(".search input", phone)
+    assert "width: 0" in hidden and "opacity: 0" in hidden and "display: none" not in hidden
+    assert "flex-grow: 1" in rule(opened, phone) and "min-width: 150px" in rule(opened, phone)
+    assert "min-width: 6ch" in rule(f"{opened} input", phone)
+    # A filter alone does not open it: the chip stands beside the loupe.
+    assert ".filter-chip" not in opened
+    assert "max-width: 110px" in rule(".search > .filter-chip", phone)
+
+
+def test_a_word_morph_keeps_the_old_letters_out_of_the_words():
+    # The letters that go are drawn by CSS from data-was, so the node's text is the new words.
+    assert "content: attr(data-was)" in rule(".morph::before")
+    assert "position: absolute" in rule(".morph::before") and "opacity: 0" in rule(".morph::before")
+    assert "white-space: pre" in rule(".morph")
+    motion = script("motion.js")
+    assert 'tail.setAttribute("data-was", was.slice(same))' in motion
+    assert "if (same < 3 || !D(1) || document.hidden" in motion
+    assert "morphTo(shown.label, words)" in script("dock.js")
+    assert "morphTo(node, words)" in script("library-details.js")
+    assert "morphTo(copy, words)" in script("update.js")

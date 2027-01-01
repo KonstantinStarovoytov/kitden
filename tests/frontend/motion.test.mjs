@@ -73,7 +73,7 @@ test('the diff count skips the header lines', () => {
 });
 
 const motion = await import('../../src/kitden/web/static/js/motion.js');
-const { D, animateTo, rise, riseHead, rollTo, glide, shake, CALM, OUT3, IN3, DRAW, RETRACT } = motion;
+const { D, animateTo, rise, riseHead, rollTo, morphTo, glide, shake, CALM, OUT3, IN3, DRAW, RETRACT } = motion;
 
 test('the curves have the mockup values', () => {
   assert.equal(CALM, 'cubic-bezier(.2,.8,.2,1)');
@@ -284,6 +284,93 @@ test('rollTo drops the old value by time, and under reduced motion shows the new
   assert.equal(calm.old.animations.length, 0);
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(calm.old.removed, true);
+});
+
+// A node with words, as a button's label: it counts the times its words are set, and keeps the
+// parts a morph puts in it.
+function wordNode(text) {
+  const node = fakeNode();
+  let words = text;
+  node.sets = 0;
+  node.parts = null;
+  Object.defineProperty(node, 'textContent', { get: () => words, set(value) { words = value; node.sets += 1; node.parts = null; } });
+  node.replaceChildren = (...parts) => {
+    node.parts = parts;
+    for (const part of parts) if (typeof part === 'object') part.parentNode = node;
+  };
+  return node;
+}
+const madeFor = (node) => {
+  const [start, tail] = node.parts;
+  return { start, tail, next: tail.children[0] };
+};
+
+test('a word that starts as the old one morphs: the start stays, the old letters go, the new ones rise', () => {
+  const created = document.createElement;
+  document.createElement = () => ({ ...fakeNode(), setAttribute(name, value) { this[name] = value; }, append(...nodes) { this.children = nodes; } });
+  try {
+    const node = wordNode('Apply');
+    morphTo(node, 'Applying…');
+    assert.equal(node.textContent, 'Applying…');
+    let made = madeFor(node);
+    assert.equal(made.start, 'Apply');
+    assert.equal(made.tail.className, 'morph');
+    assert.equal(made.tail['data-was'], '');
+    assert.equal(made.next.textContent, 'ing…');
+    node.parts = null;
+    morphTo(node, 'Applied');
+    made = madeFor(node);
+    assert.deepEqual([made.start, made.tail['data-was'], made.next.textContent], ['Appl', 'ying…', 'ied']);
+    assert.deepEqual(made.tail.animations[0].keyframes, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-0.25em)' }]);
+    assert.deepEqual(made.tail.animations[0].options, { duration: 120, delay: 0, easing: 'ease-in', fill: 'backwards', pseudoElement: '::before' });
+    assert.deepEqual(made.next.animations[0].keyframes, [{ opacity: 0, transform: 'translateY(0.25em)' }, { opacity: 1, transform: 'none' }]);
+    assert.deepEqual(made.next.animations[0].options, { duration: 200, delay: 100, easing: CALM, fill: 'backwards' });
+  } finally {
+    document.createElement = created;
+  }
+});
+
+test('a morphed word is plain words again after 300 ms, unless other words came', async () => {
+  const created = document.createElement;
+  document.createElement = () => ({ ...fakeNode(), setAttribute() {}, append() {} });
+  try {
+    const node = wordNode('Copy');
+    morphTo(node, 'Copied');
+    const other = wordNode('Copy');
+    morphTo(other, 'Copied');
+    other.textContent = 'Copy';
+    const parts = node.parts;
+    assert.equal(node.sets, 1);
+    await new Promise((resolve) => setTimeout(resolve, 340));
+    assert.equal(node.sets, 2);
+    assert.equal(node.textContent, 'Copied');
+    assert.notEqual(node.parts, parts);
+    assert.equal(other.sets, 2);
+  } finally {
+    document.createElement = created;
+  }
+});
+
+test('words that start apart, the same words, reduced motion and a hidden tab change at once', () => {
+  for (const [from, to] of [['Apply all', 'All applied'], ['Copy', 'Could not copy'], ['Add token', 'Checking…']]) {
+    const node = wordNode(from);
+    morphTo(node, to);
+    assert.equal(node.textContent, to);
+    assert.equal(node.parts, null, `${from} to ${to}`);
+  }
+  const same = wordNode('Applied');
+  morphTo(same, 'Applied');
+  assert.equal(same.sets, 0);
+  reduce(true);
+  const calm = wordNode('Apply');
+  morphTo(calm, 'Applied');
+  assert.deepEqual([calm.textContent, calm.parts], ['Applied', null]);
+  reduce(false);
+  document.hidden = true;
+  const away = wordNode('Apply');
+  morphTo(away, 'Applied');
+  document.hidden = false;
+  assert.deepEqual([away.textContent, away.parts], ['Applied', null]);
 });
 
 test('shake moves a bar 7 px left, 6 right, 3 left and back in 380 ms', async () => {

@@ -261,6 +261,11 @@ a { color: var(--route); }
 .update-refused { color: var(--diff-del); }
 .roll { display: inline-grid; overflow: hidden; height: 1.45em; vertical-align: bottom; }
 .roll > span { grid-area: 1 / 1; }
+/* A word turning into a related one (motion.js morphTo): the letters it had stand over the new
+   ones while they go. */
+.morph { position: relative; display: inline-block; white-space: pre; }
+.morph > span { display: inline-block; }
+.morph::before { content: attr(data-was); position: absolute; left: 0; top: 0; opacity: 0; pointer-events: none; }
 
 /* The page frame makes no stacking context of its own, so the dock inside it (.hint-dock) can stand
    above the scrim and the drawer. The page (.page) is one context at z-index 1, so the dots lie
@@ -1684,25 +1689,35 @@ html.map-entrance::view-transition-new(page) { animation: none; }
   .tl .row .who { display: none; }
   .tl .row .state { white-space: normal; }
   .topbar { height: auto; min-height: 66px; padding: 10px 16px; flex-wrap: wrap; gap: 8px; }
-  .where-box, .search { flex: 1 1 100%; max-width: none; min-width: 0; }
-  /* The first scan's note shares the project's row, so the bar keeps its two rows. */
-  .search { order: 2; }
-  .scan-status { order: 1; max-width: 60%; }
-  .topbar:has(.scan-status:not(:empty)) .where-box { flex: 1 1 0; }
+  /* The project, the search and the first scan's note share one row. */
+  .where-box, .search { max-width: none; min-width: 0; }
+  .where-box { flex: 0 1 auto; }
+  .search { flex: 1 1 200px; }
+  .scan-status { max-width: 40%; }
   .where { max-width: 100%; }
   .where-menu { right: 0; width: auto; }
   .page { padding: 16px 16px 40px; padding-bottom: max(40px, var(--dock-room, 0px)); }
 }
 
-/* Between a phone and the narrow layout's top, the project and the search share one row. */
-@media (min-width: 561px) and (max-width: 900px) {
-  .where-box, .topbar:has(.scan-status:not(:empty)) .where-box { flex: 0 1 auto; }
-  .search { flex: 1 1 200px; order: 0; }
-  .scan-status { order: 0; max-width: 40%; }
-}
 /* The hint line says what a pointer can do: none where it would wrap over the page, or with no hover. */
 @media (max-width: 560px), (hover: none) { .hint-band { display: none; } }
 @media (max-width: 560px) {
+  /* The search folds into its loupe at the row's right end, and the project shows by its folder
+     alone, so its name keeps the row. The search opens in the row while it has the focus or a
+     text, and takes the room the project leaves. The Library's funnel, and the chip of a kind
+     that is on, stay beside the loupe. */
+  .topbar { flex-wrap: nowrap; }
+  .where-word { display: none; }
+  .search { flex: 0 0 auto; order: 2; gap: 0; margin-left: auto; padding: 0 9px; cursor: pointer; transition: flex-grow 180ms var(--calm), min-width 180ms var(--calm); }
+  .search input { flex: 0 0 0; width: 0; min-width: 0; padding: 0; opacity: 0; transition: opacity var(--t-fast) ease; }
+  .search > .kbd, .search > .find-chip { display: none; }
+  .search > .filter-chip { max-width: 110px; margin: 0 6px; }
+  .search:not(:focus-within):hover { background: var(--dim); }
+  .search:is(:focus-within, :has(> input:not(:placeholder-shown))) { flex-grow: 1; min-width: 150px; gap: 8px; padding: 0 10px; cursor: text; }
+  .search:is(:focus-within, :has(> input:not(:placeholder-shown))) input { flex: 1; min-width: 6ch; padding: revert; opacity: 1; text-overflow: ellipsis; }
+  .search:is(:focus-within, :has(> input:not(:placeholder-shown))) > .find-chip { display: inline; }
+  .search:is(:focus-within, :has(> input:not(:placeholder-shown))) > .filter-chip { margin: 0; }
+  .scan-status { order: 1; margin-left: 0; }
   /* The limit's flag ends at the bar's right end, and the word past the hatched part wraps in
      the room left, so neither runs off a narrow bar (their place is set inline, context.js). */
   .ctx-flag { left: auto !important; right: 0; }

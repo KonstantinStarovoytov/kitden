@@ -5,7 +5,7 @@
 // from GET /api/update or from the page's own wait for the new page.
 import { getJson, postJson } from "./api.js";
 import { button, el, icon, reportError } from "./dom.js";
-import { animateTo, D, rollTo } from "./motion.js";
+import { animateTo, D, morphTo, rollTo } from "./motion.js";
 import { say } from "./toast.js";
 
 // The steps, as kitden.update.run.STEPS says them. The server reports 0 to 2; the page shows 3
@@ -136,7 +136,7 @@ async function read() {
 function copyRow(command) {
   const row = el("div", "update-command");
   const copy = button("Copy", () => {
-    const said = (words) => { copy.textContent = words; say(words); };
+    const said = (words) => { morphTo(copy, words); say(words); };
     const clipboard = globalThis.navigator && navigator.clipboard;
     if (!clipboard) return said("Could not copy");
     return clipboard.writeText(command).then(() => said("Copied"), () => said("Could not copy"));

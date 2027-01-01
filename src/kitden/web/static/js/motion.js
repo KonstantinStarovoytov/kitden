@@ -37,11 +37,13 @@ export function unscaled(ms) {
 // Animate a node and wait for the end. Under reduced motion it does nothing and is done at once.
 // It never throws or keeps a caller waiting: a cancelled animation ends quietly, any other
 // failure is reported and ends at once.
-export function animateTo(node, keyframes, { dur = 300, delay = 0, ease = CALM, fill = "backwards" } = {}) {
+export function animateTo(node, keyframes, { dur = 300, delay = 0, ease = CALM, fill = "backwards", pseudo } = {}) {
   const duration = D(dur);
   if (!node || !node.animate || !duration) return Promise.resolve();
   try {
-    return node.animate(keyframes, { duration, delay: D(delay), easing: ease, fill }).finished.catch((error) => {
+    const options = { duration, delay: D(delay), easing: ease, fill };
+    if (pseudo) options.pseudoElement = pseudo;
+    return node.animate(keyframes, options).finished.catch((error) => {
       if (!error || error.name !== "AbortError") console.error(error);
     });
   } catch (error) {
@@ -140,6 +142,30 @@ export function transition(change, extraClass) {
     activeClass = null;
   });
   return t;
+}
+
+// A word that turns into a related one, as "Apply" into "Applying…" and "Applied": the start
+// both share (three letters or more) stands still, the letters after it go up and out (120 ms
+// ease-in) and the new ones rise into their place (200 ms CALM, 100 ms late). The node holds the
+// new words from the first moment (the old letters are the `::before` of `.morph`, style.css) and
+// is plain words again after 300 ms. Words that start apart, reduced motion and a hidden tab
+// change at once.
+export function morphTo(node, text) {
+  const was = node.textContent;
+  if (was === text) return;
+  node.textContent = text;
+  let same = 0;
+  while (same < was.length && same < text.length && was[same] === text[same]) same += 1;
+  if (same < 3 || !D(1) || document.hidden || !node.replaceChildren) return;
+  const next = el("span", null, text.slice(same));
+  const tail = el("span", "morph");
+  tail.setAttribute("data-was", was.slice(same));
+  tail.append(next);
+  node.replaceChildren(text.slice(0, same), tail);
+  animateTo(tail, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-0.25em)" }], { dur: 120, ease: "ease-in", pseudo: "::before" });
+  animateTo(next, [{ opacity: 0, transform: "translateY(0.25em)" }, { opacity: 1, transform: "none" }], { dur: 200, delay: 100 });
+  // By time, not by animation end: a hidden tab may never finish an animation.
+  setTimeout(() => { if (tail.parentNode === node && node.textContent === text) node.textContent = text; }, D(300));
 }
 
 // Numbers roll: the old value leaves, then the new one comes in from the other side.

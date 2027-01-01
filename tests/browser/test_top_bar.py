@@ -17,6 +17,17 @@ def narrow_tab(browser, demo):
     context.close()
 
 
+@pytest.fixture
+def phone_tab(browser, demo):
+    """A tab 375 px wide, with reduced motion."""
+    context = browser.new_context(viewport={"width": 375, "height": 800}, reduced_motion="reduce")
+    tab = context.new_page()
+    tab.goto(demo.url)
+    tab.locator(".search svg").wait_for()
+    yield tab
+    context.close()
+
+
 def gaps(page) -> dict:
     """The room around the search box's icon and "/", and how the project switch lines up.
     All four are measured at once in the page: the switch is drawn again as the project list
@@ -51,3 +62,48 @@ def test_at_800_px_the_search_box_keeps_its_room_and_the_page_does_not_scroll_si
     g = gaps(narrow_tab)
     assert abs(g["left"] - 10) <= 0.5 and abs(g["right"] - 10) <= 0.5
     assert narrow_tab.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_at_375_px_the_search_folds_into_its_loupe_and_opens_in_the_projects_row(phone_tab):
+    tab = phone_tab
+    expect(tab.locator(".where-name")).not_to_have_text("…")
+
+    def boxes() -> dict:
+        return tab.evaluate(
+            """() => {
+                const parts = { bar: "#topbar", search: ".search", input: "#q", where: "#where" };
+                parts.name = ".where-name";
+                return Object.fromEntries(Object.entries(parts).map(([key, s]) => {
+                    const node = document.querySelector(s);
+                    const r = node.getBoundingClientRect();
+                    const cut = node.scrollWidth > node.clientWidth;
+                    return [key, { x: r.x, y: r.y, width: r.width, height: r.height, cut }];
+                }));
+            }"""
+        )
+
+    def middle(box: dict) -> float:
+        return box["y"] + box["height"] / 2
+
+    folded = boxes()
+    assert folded["search"]["width"] <= 40 and folded["input"]["width"] == 0
+    assert abs(middle(folded["search"]) - middle(folded["where"])) <= 1
+    expect(tab.locator(".where-word")).to_be_hidden()
+
+    tab.locator(".search svg").click()
+    expect(tab.locator("#q")).to_be_focused()
+    opened = boxes()
+    assert opened["search"]["width"] >= 150
+    assert opened["bar"]["height"] == folded["bar"]["height"]
+    assert not opened["name"]["cut"]
+
+    tab.keyboard.type("docs")
+    tab.evaluate("document.activeElement.blur()")
+    expect(tab.locator("#q")).to_have_value("docs")
+    assert boxes()["search"]["width"] >= 150
+
+    tab.locator("#q").press("Escape")
+    tab.evaluate("document.activeElement.blur()")
+    expect(tab.locator("#q")).to_have_value("")
+    assert boxes()["search"]["width"] <= 40
+    assert tab.evaluate("document.documentElement.scrollWidth <= innerWidth")
