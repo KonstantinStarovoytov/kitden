@@ -275,7 +275,7 @@ How to read it:
 
 ## Every page
 
-15 cases with a test · 2 with no test yet.
+16 cases with a test · 2 with no test yet.
 
 <details>
 <summary><b>One state on every tab</b> · 3</summary>
@@ -380,7 +380,7 @@ How to read it:
 </details>
 
 <details>
-<summary><b>The search box</b> · 4</summary>
+<summary><b>The search box</b> · 5</summary>
 
 <details>
 <summary>E7. Typing a server name in the search box on the Overview goes to the Gateway</summary>
@@ -431,6 +431,22 @@ How to read it:
 |---|---|---|
 | 1 | Setup: a window 800 by 900, reduced motion | — |
 | 2 | Open the page | The magnifier and "/" are 10 px inside the box, within 0.5 px; the page does not scroll sideways |
+
+</details>
+<details>
+<summary>E16. At 375 px the search folds into its loupe and opens in the project's row</summary>
+
+**Why:** in a phone-wide window the search would take a row of its own, or hide the project's name<br>
+**Test:** `test_top_bar.py::test_at_375_px_the_search_folds_into_its_loupe_and_opens_in_the_projects_row`<br>
+**Browsers:** all three, every night
+
+| # | Step | Expect |
+|---|---|---|
+| 1 | Setup: a window 375 by 800, reduced motion | — |
+| 2 | Open the page | The search is its loupe alone, 40 px wide at most, on the project's row; the word "Project" is not shown |
+| 3 | Press the loupe | The search box has the focus and is 150 px wide or more; the top bar is as tall as before; the project's name is whole |
+| 4 | Type docs, then take the focus away | The search stays open with its text |
+| 5 | Press Escape in the search box, then take the focus away | The search is its loupe again; the page does not scroll sideways |
 
 </details>
 

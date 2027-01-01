@@ -7,6 +7,12 @@ What Kitden does today and what comes next. Ideas and bugs:
 
 ## Done
 
+### Not yet released
+
+- **The search folds into a loupe in a narrow window:** under 560 px the top bar is one row, and
+  the search opens in it from its loupe. A word that turns into a related one, as **Apply** into
+  **Applied**, changes only the letters that differ (#440).
+
 ### 2.3.0
 
 - **A Kit takes a skill that needs a review:** when another client has other files under that name,

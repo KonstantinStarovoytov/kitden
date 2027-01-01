@@ -252,8 +252,10 @@ test('the timeline groups by Today, Yesterday and a date, with a rail and a dot 
   show();
   const groups = byClass(main, 'tl-day');
   const label = (group) => text(byClass(group, 'day')[0]);
-  const expected = OLDER.date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-  assert.deepEqual(groups.map(label), ['Today', 'Yesterday', expected]);
+  // A day of another year says its year: in the first days of January, six days ago is last year.
+  const words = { weekday: 'short', day: 'numeric', month: 'short' };
+  if (OLDER.date.getFullYear() !== new Date().getFullYear()) words.year = 'numeric';
+  assert.deepEqual(groups.map(label), ['Today', 'Yesterday', OLDER.date.toLocaleDateString(undefined, words)]);
   assert.deepEqual(groups.map((group) => byClass(group, 'row').map((n) => n.dataset.change)), [['c1', 'c2'], ['c3'], ['c4']]);
   for (const group of groups) {
     // One rail per group, and the list is named by its day.

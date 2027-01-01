@@ -2072,7 +2072,9 @@ def test_a_double_click_on_preview_stops_before_apply(browser, kit_site, names):
     count = len(names)
     with kit_tab(browser, kit_site) as page:
         open_checked(page, kit_site.kit, *names)
-        page.set_viewport_size({"width": 390, "height": 932})
+        # The tray stands on the window's foot and Preview in the page: at this height the
+        # tray's Apply comes over Preview (N) by 20 px or more, with one item and with two.
+        page.set_viewport_size({"width": 390, "height": 900})
         page.wait_for_timeout(400)
         # Where the tray's Apply comes over Preview (N), seen once and cancelled.
         first = preview_button(page, count).bounding_box()

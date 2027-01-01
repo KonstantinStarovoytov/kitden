@@ -3,7 +3,7 @@
 // toast (toast.js) stands in the same dock: the bar and the toast take turns.
 import { clientName } from "./details.js";
 import { $, button, el, icon, joinWords, reportError, showWaits, withFocusKey } from "./dom.js";
-import { animateTo, D, DRAW, rollTo, shake } from "./motion.js";
+import { animateTo, D, DRAW, morphTo, rollTo, shake } from "./motion.js";
 import { closePanel, isPanelOpen, panelState } from "./panel.js";
 import { baseNames, stepParts, stepText } from "./parts.js";
 import { atPressStart, pressesOnce } from "./press.js";
@@ -370,7 +370,8 @@ function setMeter(ratio) {
 }
 
 // Apply's words. While it counts ("Applying 2 of 5") only the step number changes: it rolls
-// (rollTo) from the second step on, as in the mockup; any other words are set as they are.
+// (rollTo) from the second step on, as in the mockup; any other words morph from the ones before
+// where they start alike ("Apply", "Applying…", "Applied": morphTo).
 function setLabel(words) {
   const parts = stepParts(words);
   const step = shown.step;
@@ -380,7 +381,7 @@ function setLabel(words) {
   }
   shown.step = null;
   if (!parts) {
-    set(shown.label, words);
+    morphTo(shown.label, words);
     return;
   }
   const num = el("span", "num roll");

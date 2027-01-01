@@ -56,6 +56,8 @@ gateway; point at a card to see on it what the card is about.
 words. A row on **Changes** puts its time, its state and **Undo** under its title. A map wider
 than the window scrolls sideways and fades at the edge where it goes on. The line of tips at the
 foot of a map is for a mouse, so a narrow window or a touch screen does not show it. In a window
+under 560 px wide the search is a loupe at the right of the project: press it, or **/**, and it
+opens in the same row. In a window
 under 1400 px wide **Details** are a little narrower, so the Library's map shows whole beside
 them.
 

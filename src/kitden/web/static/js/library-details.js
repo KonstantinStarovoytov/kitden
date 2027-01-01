@@ -9,6 +9,7 @@ import { $, button, el, icon, joinWords, plural } from "./dom.js";
 import { detailsCard, IN_PREVIEW, previewLook } from "./details.js";
 import { focusAfterStep, headTile, iconTile, lamp, openCard, pressOnce, projectChecklist, stepHead, tickRow, tiles } from "./gateway-details.js";
 import { listSkill } from "./library.js";
+import { morphTo } from "./motion.js";
 import { initLibraryAdd, MAP_UNREAD } from "./library-add.js";
 import { isClient, pairCounts } from "./library-compare.js";
 import { addBody, addNote, copySay, decidedHere, lampOf, learnOffers, letGoPair, libraryPair, libraryThing, onLibrarySelect } from "./library-map.js";
@@ -755,7 +756,7 @@ function commandRow(command) {
 
 // Copy a command to the clipboard; the button and live region say whether it worked.
 export function copyText(text, node) {
-  const said = (words) => { node.textContent = words; say(words); };
+  const said = (words) => { morphTo(node, words); say(words); };
   const clipboard = globalThis.navigator && navigator.clipboard;
   if (!clipboard) return Promise.resolve(said(NOT_COPIED));
   return clipboard.writeText(text).then(() => said(COPIED), () => said(NOT_COPIED));

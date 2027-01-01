@@ -2206,8 +2206,14 @@ def test_a_shared_kit_stays_on_the_shelf(browser, linker):
         expect(room(page)).to_have_text("1 of 1 included · Updated")
         resume = key(page, "kits:resume")
         key(page, "kits:back").click()
+        # A day of another year says its year (the first days of January, for a Kit of December).
         date = page.evaluate(
-            "d => new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })",
+            """d => {
+                const day = new Date(d);
+                const words = { month: 'short', day: 'numeric' };
+                if (day.getFullYear() !== new Date().getFullYear()) words.year = 'numeric';
+                return day.toLocaleDateString(undefined, words);
+            }""",
             only_gist(linker.github)["updated"],
         )
         expect(resume).to_have_text(f"Team Kit{date}")
